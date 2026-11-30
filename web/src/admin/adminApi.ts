@@ -1,4 +1,4 @@
-import type { Param, Touch } from "../api.ts";
+import type { Param, SoundLink, Touch } from "../api.ts";
 
 // --- Site shapes (mirror src/engine/site.ts) -----------------------------------
 
@@ -13,7 +13,7 @@ export interface SiteDevice {
   preview?: { device: string; stream: string };
   streams?: string[];
   touch?: Touch;
-  sound?: { device: string; source: string | number };
+  sound?: SoundLink | SoundLink[];
 }
 
 export type SceneStep =

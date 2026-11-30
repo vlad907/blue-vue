@@ -1,4 +1,4 @@
-import { api, type Control, type UiDevice, type UiProfile } from "../api.ts";
+import { api, soundLinks, type Control, type UiDevice, type UiProfile } from "../api.ts";
 import { Controls, optionsFor, resolve } from "../components/Controls.tsx";
 import { useApp } from "../context.tsx";
 import { streamLabel } from "../components/MosaicPanel.tsx";
@@ -132,10 +132,13 @@ function SourcePicker({ device, profile, select: c, zones, label, toast }: { dev
   // What each source offers: itself, or the streams of the canvas wired to it.
   const groups = optionsFor(c, param, base, ui.channels).map((o) => {
     const plain: Choice[] = [{ value: `s:${o.value}`, label: o.label, source: o.value }];
-    const canvas = ui.devices.find((d) => d.sound?.device === device.id && String(d.sound.source) === String(o.value));
+    // The canvas sound output wired to this source, if any.
+    const wired = ui.devices.flatMap((d) => soundLinks(d).map((link) => ({ canvas: d, link }))).find((x) => x.link.device === device.id && String(x.link.source) === String(o.value));
+    const canvas = wired?.canvas;
     const cap = canvas && (ui.profiles[canvas.profile]?.capabilities.soundSource as SoundSource | undefined);
     const cs = (canvas && state.devices[canvas.id]?.state) || {};
-    const out = cap && (cs[cap.outputsFrom] as { id?: string }[] | undefined)?.[0]?.id;
+    const outputs = cap && Array.isArray(cs[cap.outputsFrom]) ? (cs[cap.outputsFrom] as { id: string }[]) : [];
+    const out = wired?.link.output ? outputs.find((x) => x.id === wired.link.output)?.id : outputs[0]?.id;
     if (!canvas || !cap || out === undefined) return { label: o.label, source: o.value, choices: plain, playing: undefined };
     const playing = cs[cap.state.replace("*", out)] as string | undefined;
     const all = Array.isArray(cs[cap.optionsFrom]) ? (cs[cap.optionsFrom] as string[]) : [];

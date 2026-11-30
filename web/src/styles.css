@@ -333,3 +333,16 @@ button.small { padding: 4px 10px; font-size: 13px; font-weight: 600; border-radi
 @media (max-width: 800px) { .mosaic { grid-template-columns: minmax(0, 1fr); } .mosaic-side { position: static; } }
 @media (max-width: 480px) { .tabbar { padding-left: 4px; padding-right: 4px; } .tabbar a { font-size: 11px; padding: 8px 0; } .brand { font-size: 18px; } }
 .card > h2:first-child, .card > h3:first-child { margin-top: 0; }
+
+.canvas-sound { margin-top: 12px; max-width: 360px; }
+
+/* A whole canvas: its live picture with every screen outlined where it sits. */
+.canvas-map { display: flex; flex-direction: column; gap: 14px; }
+.canvas-frame { position: relative; width: 100%; max-height: 62vh; margin: 0 auto; background: #05080f; border: 1px solid var(--line-2); border-radius: var(--radius); overflow: hidden; }
+.canvas-frame > .preview { position: absolute; inset: 0; aspect-ratio: auto; border: 0; border-radius: 0; }
+.canvas-frame > .preview img { object-fit: fill; }
+.canvas-screen { position: absolute; box-sizing: border-box; padding: 0; display: flex; align-items: flex-start; justify-content: flex-start; background: rgba(5, 8, 15, .12); border: 2px solid rgba(232, 238, 251, .65); color: #fff; overflow: hidden; }
+.canvas-screen span { margin: 4px; padding: 1px 6px; border-radius: 5px; background: rgba(5, 8, 15, .72); font-size: clamp(9px, 1vw, 13px); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: calc(100% - 8px); }
+.canvas-screen.selected { border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); background: rgba(90, 140, 255, .18); z-index: 1; }
+.canvas-screen.loose { border-style: dashed; border-color: rgba(232, 238, 251, .35); }
+.canvas-walls { flex-wrap: wrap; }

@@ -7,7 +7,9 @@ import { z } from "zod";
 
 const Id = z.string().regex(/^[a-zA-Z0-9][\w-]*$/, "letters, numbers, dashes and underscores");
 
-export const DeviceSchema = z.object({
+export const SoundLink = z.object({ output: z.string().min(1).optional(), device: z.string().min(1), source: z.union([z.string(), z.number()]) });
+
+const DeviceSchema = z.object({
   id: Id,
   name: z.string(),
   profile: z.string(),
@@ -29,7 +31,10 @@ export const DeviceSchema = z.object({
   // For a mosaic engine canvas: where its sound arrives, as one source of an audio device (the
   // DSP input the media server's sound output is wired to). The Audio page then offers the
   // canvas's streams in place of that one source.
-  sound: z.object({ device: z.string().min(1), source: z.union([z.string(), z.number()]) }).optional(),
+  // A canvas can have several sound outputs, each wired to its own input: one link per
+  // output, named by `output`. A link without `output` (or a single link, as first saved) is
+  // the canvas's first sound output.
+  sound: z.union([SoundLink, z.array(SoundLink)]).optional(),
   touch: z
     .object({
       hidden: z.boolean().optional(),
@@ -39,7 +44,7 @@ export const DeviceSchema = z.object({
 });
 
 /** The touch panel's menu items; the admin can hide the ones a venue doesn't use. */
-export const TABS = ["scenes", "walls", "rooms", "audio", "remote", "guide"] as const;
+export const TABS = ["scenes", "walls", "tvs", "rooms", "audio", "remote", "guide"] as const;
 
 const SceneStep = z.discriminatedUnion("type", [
   z.object({

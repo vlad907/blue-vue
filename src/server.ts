@@ -140,6 +140,26 @@ export async function buildServer({ cfg, state, engine, guide, network, ndi = ne
     return streamPicture(reply, name, name, via);
   });
 
+  /** What a mosaic canvas is sending out right now, whole: asked of the media server, which draws it. */
+  app.get("/api/v2/canvases/:id/preview.jpg", async (req, reply) => {
+    const { id } = Id.parse(req.params);
+    const device = engine.site().devices.find((d) => d.id === id);
+    const host = String(device?.settings.host ?? "");
+    if (!device || !host) return reply.status(404).send({ error: "No such mosaic canvas" });
+    reply.header("cache-control", "no-store");
+    if (cfg.simulate) return reply.type("image/svg+xml").send(simulatedPreview(device.name, "whole canvas"));
+    const canvas = String(device.settings.canvas ?? "");
+    let res: Response;
+    try {
+      res = await fetch(`http://${host}:${Number(device.settings.port ?? 8090)}/api/preview/canvas.jpg${canvas ? `?canvas=${encodeURIComponent(canvas)}` : ""}`, { signal: AbortSignal.timeout(4000) });
+    } catch {
+      return reply.status(502).send({ error: "No answer from the mosaic engine" });
+    }
+    if (res.status === 202) return reply.status(202).send();
+    if (!res.ok) return reply.status(502).send({ error: `The mosaic engine answered ${res.status}` });
+    return reply.type("image/jpeg").send(Buffer.from(await res.arrayBuffer()));
+  });
+
   /** The NDI streams this server sees on the network itself. */
   app.get("/api/v2/streams", async (_req, reply) => {
     if (cfg.simulate) return { streams: [] };

@@ -1,4 +1,4 @@
-import type { Touch } from "../api.ts";
+import { soundLinks, type Touch } from "../api.ts";
 import { TABS } from "../tabs.ts";
 import { useDraft } from "./draft.tsx";
 import { Check, Field, Pick } from "./forms.tsx";
@@ -50,13 +50,16 @@ export function TouchPanel() {
   // Every source of every audio device, to say where a canvas's sound arrives.
   const inputs = site.devices.flatMap((d) =>
     (Array.isArray(d.settings.sources) ? (d.settings.sources as { index: number; name: string }[]) : []).map((s) => ({ value: `${d.id}|${s.index}`, label: `${d.name}: ${s.name}` })));
-  const setSound = (deviceId: string, v: string) =>
+  const setSound = (deviceId: string, outputs: string[], output: string, v: string) =>
     update((s) => {
       const d = s.devices.find((x) => x.id === deviceId);
       if (!d) return s;
+      // A link saved without an output is the first output's.
+      const links = soundLinks(d).map((l) => ({ ...l, output: l.output ?? outputs[0] ?? output })).filter((l) => l.output !== output);
       const cut = v.lastIndexOf("|");
-      if (cut < 0) delete d.sound;
-      else d.sound = { device: v.slice(0, cut), source: Number.isNaN(Number(v.slice(cut + 1))) ? v.slice(cut + 1) : Number(v.slice(cut + 1)) };
+      if (cut >= 0) links.push({ output, device: v.slice(0, cut), source: Number.isNaN(Number(v.slice(cut + 1))) ? v.slice(cut + 1) : Number(v.slice(cut + 1)) });
+      if (links.length) d.sound = links;
+      else delete d.sound;
       return s;
     });
   const wall = (t: Touch, id: string) => ((t.walls ??= {})[id] ??= {});
@@ -99,11 +102,22 @@ export function TouchPanel() {
             <div className="row-tight">
               <Check value={shown} label="Show this canvas on the touch panel" onChange={(on) => change(c.id, (t) => { t.hidden = !on; })} />
             </div>
-            {inputs.length > 0 && (
-              <Field label="Sound arrives at" help="The audio input this canvas's sound is wired to. On the Audio page each zone can then choose one of this canvas's streams to listen to, in place of that one input.">
-                <Pick value={c.sound ? `${c.sound.device}|${c.sound.source}` : undefined} empty="Not connected" options={inputs} onChange={(v) => setSound(c.id, v)} />
-              </Field>
-            )}
+            {inputs.length > 0 && (() => {
+              const reported = live?.devices[c.id]?.state.audioOutputs;
+              const outs: { id: string; name?: string }[] = Array.isArray(reported) ? (reported as { id: string; name?: string }[]) : [];
+              const saved = soundLinks(c).map((l) => ({ ...l, output: l.output ?? outs[0]?.id }));
+              // Outputs with a saved link stay listed while the media server isn't reporting them.
+              const listed = [...outs, ...saved.filter((l) => l.output && !outs.some((o) => o.id === l.output)).map((l) => ({ id: l.output!, name: `${l.output} (not reported right now)` }))];
+              if (!listed.length) return <p className="muted">No sound outputs reported for this canvas. Add them in the mosaic editor (Settings → Audio).</p>;
+              return listed.map((o) => {
+                const link = saved.find((l) => l.output === o.id);
+                return (
+                  <Field key={o.id} label={`Sound output “${o.name ?? o.id}” arrives at`} help="The audio input this sound output is wired to. On the Audio page each zone can then choose one of this canvas's streams to listen to, in place of that one input.">
+                    <Pick value={link ? `${link.device}|${link.source}` : undefined} empty="Not connected" options={inputs} onChange={(v) => setSound(c.id, outs.map((x) => x.id), o.id, v)} />
+                  </Field>
+                );
+              });
+            })()}
             {shown && rows.map((w) => {
               const saved = c.touch?.walls?.[w.id];
               const all = (w.arrangements ?? []).map((a) => a.id);

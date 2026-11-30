@@ -210,7 +210,7 @@ export function MosaicPanel({ device, profile, groups, background }: { device: U
             )}
             {target.kind === "slot" && (
               <div className="side-actions">
-                <button className="btn" disabled={!playing(targetSlot ?? {})} onClick={() => run("slot_empty", { group: target.group, slot: target.slot }, `${targetSlot?.name}: empty`)}>Empty this piece</button>
+                <button className="btn" disabled={!playing(targetSlot ?? {})} title="Takes this piece's own content away, so the background shows there" onClick={() => run("slot_empty", { group: target.group, slot: target.slot }, `${targetSlot?.name}: background`)}>Show the background here</button>
                 {!!profile.commands.restart_videos && <button className="btn" onClick={() => run("restart_videos", { group: target.group }, "Videos restarted")}>Restart videos</button>}
               </div>
             )}

@@ -54,8 +54,12 @@ export interface UiDevice {
   preview?: boolean; // an NDI stream of this device's picture is linked
   streams?: string[]; // mosaic canvas: the only NDI streams staff may choose from (absent: all)
   touch?: Touch; // mosaic canvas: what of it the touch panel shows
-  sound?: { device: string; source: string | number }; // mosaic canvas: the audio device source its sound arrives on
+  sound?: SoundLink | SoundLink[]; // mosaic canvas: the audio device source each of its sound outputs arrives on
 }
+
+/** One sound output of a canvas (the first, when `output` is absent) and the audio device source it is wired to. */
+export interface SoundLink { output?: string; device: string; source: string | number }
+export const soundLinks = (d: { sound?: SoundLink | SoundLink[] }): SoundLink[] => (!d.sound ? [] : Array.isArray(d.sound) ? d.sound : [d.sound]);
 
 /** What the admin lets staff see of a mosaic canvas: the canvas itself, each wall, and each wall's splits. */
 export interface Touch {

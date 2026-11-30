@@ -479,6 +479,11 @@ polls:
   - every: 5
     steps: [{ http: { method: GET, path: "/api/layout?canvas={{settings.canvas}}" } }]
     parse:
+      # The canvas's size and where each screen sits on it, for the picture on the touch panel.
+      - jsonPath: $.canvas
+        set: { "canvas.width": "{{value.width}}", "canvas.height": "{{value.height}}" }
+      - jsonPath: $.outputs
+        set: { outputList: "{{value}}" }
       - jsonPath: $.audioOutputs
         set: { audioOutputs: "{{value}}" }
       - jsonPath: "$.audioOutputs[*]"
@@ -554,8 +559,8 @@ controls:
     unless: settings.noSound
     label: "{{item.name}} (sound)"
     controls:
-      - { type: slider, label: Volume (dB), command: audio_volume, param: volumeDb, params: { output: "{{item.id}}" }, state: "audio.{{item.id}}.volumeDb" }
-      - { type: toggle, label: Muted, command: audio_mute, param: mute, params: { output: "{{item.id}}" }, state: "audio.{{item.id}}.mute" }
+      # Only what plays: how loud is set on the audio processor (the Audio page). The volume and
+      # mute commands stay for scenes.
       - { type: select, label: Plays, command: audio_source, param: source, params: { output: "{{item.id}}" }, options: state.streams, state: "audio.{{item.id}}.source" }
       - { type: status, label: Problem, state: "audio.{{item.id}}.problem" }
 
@@ -571,6 +576,14 @@ simulator:
       - "BOX3 (ZowieBoxPro-54447)"
       - "BOX4 (ZowieBoxPro-54372)"
       - "CHIVE (ZowieBoxPro-54441)"
+    "canvas.width": 3840
+    "canvas.height": 2160
+    outputList:
+      - { id: out-1, name: Top left, group: wall, source: canvas, enabled: true, crop: { x: 200, y: 200, w: 1280, h: 720 } }
+      - { id: out-2, name: Top right, group: wall, source: canvas, enabled: true, crop: { x: 1480, y: 200, w: 1280, h: 720 } }
+      - { id: out-3, name: Bottom left, group: wall, source: canvas, enabled: true, crop: { x: 200, y: 920, w: 1280, h: 720 } }
+      - { id: out-4, name: Bottom right, group: wall, source: canvas, enabled: true, crop: { x: 1480, y: 920, w: 1280, h: 720 } }
+      - { id: out-5, name: Side tilted, source: canvas, enabled: true, angle: 12, crop: { x: 2960, y: 500, w: 640, h: 1138 } }
     audioOutputs: [{ id: pc-sound, name: PC sound, volumeDb: 0, mute: false, source: "BOX1 (ZowieBoxPro-54506)" }]
     "audio.pc-sound.volumeDb": 0
     "audio.pc-sound.mute": false

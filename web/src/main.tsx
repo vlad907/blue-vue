@@ -8,11 +8,12 @@ import { Guide } from "./views/Guide.tsx";
 import { Remote } from "./views/Remote.tsx";
 import { Rooms } from "./views/Rooms.tsx";
 import { Scenes } from "./views/Scenes.tsx";
+import { Tvs, tvWalls } from "./views/Tvs.tsx";
 import { TABS } from "./tabs.ts";
 import { Walls } from "./views/Walls.tsx";
 import "./styles.css";
 
-const VIEWS = { scenes: Scenes, walls: Walls, rooms: Rooms, audio: Audio, remote: Remote, guide: Guide };
+const VIEWS = { scenes: Scenes, walls: Walls, tvs: Tvs, rooms: Rooms, audio: Audio, remote: Remote, guide: Guide };
 
 // "#walls/centre" is the Video Walls tab with one wall picked (the view reads the rest).
 function readTab() {
@@ -46,8 +47,8 @@ function App() {
   if (!ui || !state) return <p className="empty splash">Loading…</p>;
 
   // The admin can leave menu items off; a link to a hidden one lands on the first that's shown.
-  // Audio only appears at a venue that has an audio device.
-  const tabs = TABS.filter((t) => !ui.hiddenTabs.includes(t.id) && (t.id !== "audio" || audioDevices(ui).length > 0));
+  // Audio only appears at a venue that has an audio device, and TV Power at one with walls of TVs.
+  const tabs = TABS.filter((t) => !ui.hiddenTabs.includes(t.id) && (t.id !== "audio" || audioDevices(ui).length > 0) && (t.id !== "tvs" || tvWalls(ui).length > 0));
   const current = (tabs.find((t) => t.id === tab) ?? tabs[0] ?? TABS[0]).id;
   const View = VIEWS[current];
   const agents = Object.values(state.agents).filter((a) => a.paired);
