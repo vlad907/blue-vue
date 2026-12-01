@@ -946,7 +946,7 @@ test("mosaic engine without the API key is refused (401) and says so", async () 
   }
 });
 
-test("a screen outside any wall gets a wall of its own laid over it, and loses it again", async () => {
+test("a screen outside any wall is made a wall of its own by the engine, and goes back again", async () => {
   const seen: string[] = [];
   const engine = createHttpServer((req, res) => {
     let body = "";
@@ -961,13 +961,10 @@ test("a screen outside any wall gets a wall of its own laid over it, and loses i
   const { manager, cleanup } = setup();
   try {
     manager.apply(site({ devices: [{ id: "m", name: "M", profile: "mosaic-engine", settings: { host: "127.0.0.1", port: (engine.address() as { port: number }).port, canvas: "canvas-1" } }] }));
-    await manager.execute("m", "screen_wall_make", { id: "bv-out-7", name: "top left", x: 2100, y: 160, width: 843, height: 474 });
-    assert.equal(seen[0].split(" ").slice(0, 2).join(" "), "POST /api/walls?canvas=canvas-1");
-    assert.deepEqual(JSON.parse(seen[0].slice(seen[0].indexOf("{"))), { id: "bv-out-7", name: "top left", cols: 1, rows: 1, x: 2100, y: 160, outputWidth: 843, outputHeight: 474, rotation: 0, gapX: 0, gapY: 0, fitCanvas: false });
-    // The screen the engine makes for the new wall is switched off: the real one is left alone.
-    assert.equal(seen[1], 'PATCH /api/outputs/bv-out-7-1?canvas=canvas-1 {"enabled": false}');
-    await manager.execute("m", "screen_wall_remove", { group: "bv-out-7" });
-    assert.equal(seen[2], "DELETE /api/walls/bv-out-7?outputs=delete&canvas=canvas-1 ");
+    await manager.execute("m", "screen_wall_make", { output: "out-2", name: "top left" });
+    assert.equal(seen[0], 'POST /api/outputs/out-2/group?canvas=canvas-1 {"name": "top left"}');
+    await manager.execute("m", "screen_wall_remove", { group: "top-left" });
+    assert.equal(seen[1], "DELETE /api/walls/top-left?canvas=canvas-1 ");
   } finally {
     cleanup();
     engine.close();

@@ -313,32 +313,22 @@ commands:
           headers: { Content-Type: application/json, X-Api-Key: "{{settings.apiKey}}" }
 
   # A screen that isn't in a group shows whatever lies under it and can't be given content of
-  # its own. This lays a 1 x 1 group over the screen's part of the canvas, so the screen shows
-  # that group's content and staff can pick it like any wall. The screen itself is left as it
-  # is (its stream, size and PC). The engine makes a screen of its own for every group; that
-  # one is switched off straight away, since nothing watches it.
+  # its own. The engine makes a group of that one screen without regenerating it: the screen keeps
+  # its stream, size and PC, and one stream shown on it arrives at the screen's full resolution.
   screen_wall_make:
     label: Make a screen its own wall
     hidden: true
     params:
-      id: { type: string, label: Id for the new wall }
+      output: { type: string, label: Screen (the output's id) }
       name: { type: string, label: Name }
-      x: { type: integer, label: Left edge on the canvas, min: 0 }
-      "y": { type: integer, label: Top edge on the canvas, min: 0 }
-      width: { type: integer, label: Width on the canvas, min: 1 }
-      height: { type: integer, label: Height on the canvas, min: 1 }
     steps:
       - http:
           method: POST
-          path: "/api/walls?canvas={{settings.canvas}}"
-          body: '{"id": {{id | json}}, "name": {{name | json}}, "cols": 1, "rows": 1, "x": {{x}}, "y": {{y}}, "outputWidth": {{width}}, "outputHeight": {{height}}, "rotation": 0, "gapX": 0, "gapY": 0, "fitCanvas": false}'
-          headers: { Content-Type: application/json, X-Api-Key: "{{settings.apiKey}}" }
-      - http:
-          method: PATCH
-          path: "/api/outputs/{{id}}-1?canvas={{settings.canvas}}"
-          body: '{"enabled": false}'
+          path: "/api/outputs/{{output}}/group?canvas={{settings.canvas}}"
+          body: '{"name": {{name | json}}}'
           headers: { Content-Type: application/json, X-Api-Key: "{{settings.apiKey}}" }
       - { command: read_control }
+  # The screen goes back to following the canvas; the engine never deletes it with its group.
   screen_wall_remove:
     label: Take a screen's own wall away again
     hidden: true
@@ -347,7 +337,7 @@ commands:
     steps:
       - http:
           method: DELETE
-          path: "/api/walls/{{group}}?outputs=delete&canvas={{settings.canvas}}"
+          path: "/api/walls/{{group}}?canvas={{settings.canvas}}"
           headers: { X-Api-Key: "{{settings.apiKey}}" }
       - { command: read_control }
 

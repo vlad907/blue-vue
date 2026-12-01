@@ -164,33 +164,29 @@ export function TouchPanel() {
 
 interface Screen { id: string; name?: string; group?: string; source?: string; angle?: number; crop?: { x: number; y: number; w: number; h: number } }
 
-/** The id of the wall Blue Vue lays over a screen; the prefix marks the ones it made. */
-const wallFor = (screen: string) => `bv-${screen}`;
-
 /**
  * Screens of a canvas that aren't in any wall: they show whatever lies under them, so staff can't
- * give them a stream. One press lays a wall of its own over a screen (in the mosaic engine, at
- * once, not with Save & apply); it then shows on Video Walls like any other wall.
+ * give them a stream. One press has the mosaic engine make a wall of that one screen (at once,
+ * not with Save & apply); it then shows on Video Walls like any other wall.
  */
 function ScreenWalls({ canvas, state, notice }: { canvas: string; state: Record<string, unknown>; notice: (text: string) => void }) {
   const outputs = Array.isArray(state.outputList) ? (state.outputList as Screen[]) : [];
-  const walls = Array.isArray(state.groupList) ? (state.groupList as { id: string; name?: string }[]) : [];
+  const walls = Array.isArray(state.groupList) ? (state.groupList as { id: string; name?: string; output?: string }[]) : [];
   const loose = outputs.filter((o) => !o.group && (o.source ?? "canvas") === "canvas" && o.crop && o.crop.w > 0 && o.crop.h > 0);
-  const made = walls.filter((w) => w.id.startsWith("bv-"));
-  const candidates = loose.filter((o) => !walls.some((w) => w.id === wallFor(o.id)));
-  if (!candidates.length && !made.length) return null;
+  // Walls made of one screen (the engine names the screen), and stand-ins from before it could.
+  const made = walls.filter((w) => w.output || w.id.startsWith("bv-"));
+  if (!loose.length && !made.length) return null;
   const run = (what: string, command: string, params: Record<string, unknown>) =>
     adminApi.command(canvas, command, params).then(() => notice(what), (err: Error) => notice(`${what} failed: ${err.message}`));
   return (
     <div className="source-group">
-      <div className="muted">Screens outside a wall</div>
-      <p className="help">These show whatever lies under them on the canvas, so staff can't choose what they play. Giving one its own wall lets staff pick a stream for it on Video Walls. This changes the mosaic engine's layout straight away. The stream is drawn at the size of the screen's patch of the canvas, so it can look softer than on the main wall.</p>
-      {candidates.map((o) => (
+      <div className="muted">Single screens</div>
+      <p className="help">A screen outside any wall shows whatever lies under it on the canvas, so staff can't choose what it plays. Giving it its own wall lets staff pick a stream for it on Video Walls. This changes the mosaic engine's layout straight away; the screen itself is left as it is.</p>
+      {loose.map((o) => (
         <div className="row-tight" key={o.id}>
           <span>{o.name ?? o.id}</span>
-          {o.angle
-            ? <span className="muted">tilted: a wall can't follow its angle</span>
-            : <button className="btn small" onClick={() => run(`${o.name ?? o.id} now has its own wall`, "screen_wall_make", { id: wallFor(o.id), name: o.name ?? o.id, x: o.crop!.x, y: o.crop!.y, width: o.crop!.w, height: o.crop!.h })}>Give it its own wall</button>}
+          <button className="btn small" onClick={() => run(`${o.name ?? o.id} now has its own wall`, "screen_wall_make", { output: o.id, name: o.name ?? o.id })}>Give it its own wall</button>
+          {!!o.angle && <span className="muted">tilted: keep it on one stream, a split shows turned</span>}
         </div>
       ))}
       {made.map((w) => (

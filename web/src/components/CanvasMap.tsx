@@ -29,10 +29,13 @@ export function CanvasMap({ device, profile, groups }: { device: UiDevice; profi
   const pct = (x: number, y: number, w: number, h: number) => ({ left: `${(x / width) * 100}%`, top: `${(y / height) * 100}%`, width: `${(w / width) * 100}%`, height: `${(h / height) * 100}%` });
   // A wall's area is the box around its screens.
   const areas = groups.flatMap((g) => {
-    const mine = every.filter((o) => o.group === g.id).map((o) => o.crop!);
+    const own = every.filter((o) => o.group === g.id);
+    const mine = own.map((o) => o.crop!);
     if (!mine.length) return [];
+    // A wall of one tilted screen is drawn at the screen's tilt.
+    const angle = own.length === 1 ? own[0].angle || 0 : 0;
     const x = Math.min(...mine.map((c) => c.x)), y = Math.min(...mine.map((c) => c.y));
-    return [{ group: g, x, y, w: Math.max(...mine.map((c) => c.x + c.w)) - x, h: Math.max(...mine.map((c) => c.y + c.h)) - y }];
+    return [{ group: g, angle, x, y, w: Math.max(...mine.map((c) => c.x + c.w)) - x, h: Math.max(...mine.map((c) => c.y + c.h)) - y }];
   });
   const undrawn = groups.filter((g) => !areas.some((a) => a.group === g));
 
@@ -64,7 +67,7 @@ export function CanvasMap({ device, profile, groups }: { device: UiDevice; profi
           const layout = boxes(m.arrangementOf(a.group.id), slots.length);
           const on = m.onOf(a.group.id);
           return (
-            <div key={a.group.id} className={`canvas-wall${m.group === a.group.id ? " current" : ""}${on ? "" : " off"}`} style={pct(a.x, a.y, a.w, a.h)}>
+            <div key={a.group.id} className={`canvas-wall${m.group === a.group.id ? " current" : ""}${on ? "" : " off"}`} style={{ ...pct(a.x, a.y, a.w, a.h), transform: a.angle ? `rotate(${a.angle}deg)` : undefined }}>
               {slots.map((s, i) => {
                 const [l, t, w, h] = layout[i] ?? [0, 0, 100, 100];
                 const selected = m.selected(a.group.id, s.slot);
