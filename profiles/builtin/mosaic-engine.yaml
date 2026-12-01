@@ -43,6 +43,7 @@ commands:
           "groups.{{value.id}}.noSignal": "{{value.noSignal}}"
           "groups.{{value.id}}.showing": "{{value.showing}}"
           "groups.{{value.id}}.on": "{{value.on}}"
+          "groups.{{value.id}}.canRestore": "{{value.canRestore}}"
           "groups.{{value.id}}.arrangement": "{{value.arrangement}}"
           "groups.{{value.id}}.arrangements": "{{value.arrangements}}"
           "groups.{{value.id}}.slots": "{{value.slots}}"
@@ -119,6 +120,8 @@ commands:
     sets: { "groups.{{group}}.activePreset": "", "groups.{{group}}.stream": "" }
     simulatorSets:
       "groups.{{group}}.on": "false"
+      "groups.{{group}}.canRestore": "false"
+      "groups.{{group}}.slots": "{{state.sim.none}}"
   restart_videos:
     label: Restart a wall's videos together
     params:
@@ -490,6 +493,7 @@ state:
   "audio.*.problem": { type: string, label: Sound problem }
   "groups.*.on": { type: boolean, label: Content on }
   "groups.*.arrangement": { type: string, label: Split }
+  "groups.*.canRestore": { type: boolean, label: Wall has content set aside to switch back on }
   "background.on": { type: boolean, label: Background on }
   "background.ndiName": { type: string, label: Background stream }
   "background.playlist": { type: string, label: Background playlist }
@@ -632,6 +636,7 @@ simulator:
       - { display: 2, name: "Centre 2x2 (part 2 of 2x1)", output: HDMI-2, blank: false, ok: true }
       - { display: 3, name: "Side screen", output: DP-1, blank: false, ok: true }
       - { display: 4, name: "Menu board", output: DP-2, blank: false, ok: true }
+    "sim.none": []
     "sim.screens.lit": *lit
     "sim.screens.black":
       - { display: 1, name: "Centre 2x2 (part 1 of 2x1)", output: HDMI-1, blank: true, ok: true }

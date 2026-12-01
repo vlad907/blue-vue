@@ -87,13 +87,17 @@ export function MosaicPanel({ device, profile, groups, background, top }: { devi
 
   // What's picked may have gone (the split changed): fall back to the first piece.
   // A canvas with no walls has only its background to choose, so that is picked from the start.
+  // A wall that shows nothing of its own (off, or never filled) has no pieces yet. It is still
+  // picked as its piece 1: giving that a stream fills the whole wall and switches it on.
+  const pickable = (g: string, slot: number) => slotsOf(g).some((s) => s.slot === slot) || (slot === 1 && !slotsOf(g).length && groups.some((x) => x.id === g));
+  // A canvas with no walls has only its background to choose, so that is picked from the start.
   const first: Target | undefined =
-    groups[0] && slotsOf(groups[0].id)[0] ? { kind: "slot", group: groups[0].id, slot: slotsOf(groups[0].id)[0].slot }
-    : !groups.length && hasBackground ? { kind: "background" }
+    groups[0] ? { kind: "slot", group: groups[0].id, slot: slotsOf(groups[0].id)[0]?.slot ?? 1 }
+    : hasBackground ? { kind: "background" }
     : undefined;
   const target: Target | undefined =
     picked?.kind === "background" ? (hasBackground ? picked : first)
-    : picked && slotsOf(picked.group).some((s) => s.slot === picked.slot) ? picked
+    : picked && pickable(picked.group, picked.slot) ? picked
     : first;
   const targetGroup = target?.kind === "slot" ? groups.find((g) => g.id === target.group) : undefined;
   // On the canvas picture: the wall last touched, which may have no pieces to pick (its content is off).
@@ -106,7 +110,7 @@ export function MosaicPanel({ device, profile, groups, background, top }: { devi
     onOf: (g) => isOn(st[`groups.${g}.on`]),
     selected: (g, slot) => target?.kind === "slot" && target.group === g && target.slot === slot,
     pickSlot: (g, slot) => { setPicked({ kind: "slot", group: g, slot }); setPickedGroup(g); },
-    pickGroup: (g) => { setPickedGroup(g); const s = slotsOf(g)[0]; if (s) setPicked({ kind: "slot", group: g, slot: s.slot }); },
+    pickGroup: (g) => { setPickedGroup(g); setPicked({ kind: "slot", group: g, slot: slotsOf(g)[0]?.slot ?? 1 }); },
     pickBackground: hasBackground ? () => setPicked({ kind: "background" }) : undefined,
     backgroundPicked: target?.kind === "background",
   };
@@ -114,7 +118,9 @@ export function MosaicPanel({ device, profile, groups, background, top }: { devi
   const current = target?.kind === "background" ? bg : targetSlot;
   // What's on the picked piece stays in the list even if it isn't one of the ticked streams, so it shows as chosen.
   const streams = allowed ? everyStream.filter((n) => allowed.includes(n) || n === current?.ndiName) : everyStream;
-  const where = target?.kind === "background" ? "the background" : targetSlot ? `${targetSlot.name}${groups.length > 1 ? ` of ${targetGroup?.name ?? ""}` : ""}` : "";
+  // The name staff know the picked piece by: the wall's own when it is one piece or not filled yet.
+  const pieceName = targetSlot && slotsOf(targetGroup?.id ?? "").length > 1 ? targetSlot.name : targetGroup?.name ?? targetGroup?.id ?? "";
+  const where = target?.kind === "background" ? "the background" : targetSlot && pieceName === targetSlot.name && groups.length > 1 ? `${targetSlot.name} of ${targetGroup?.name ?? ""}` : pieceName;
 
   const put = (what: { ndiName?: string; playlist?: string; video?: string }, label: string) => {
     if (!target) return;
@@ -124,8 +130,8 @@ export function MosaicPanel({ device, profile, groups, background, top }: { devi
       return run("background_video", { video: what.video }, `Background: ${label}`);
     }
     const at = { group: target.group, slot: target.slot };
-    if (what.ndiName) return run("slot_stream", { ...at, ndiName: what.ndiName }, `${targetSlot?.name}: ${label}`);
-    return run("slot_playlist", { ...at, playlist: what.playlist }, `${targetSlot?.name}: ${label}`);
+    if (what.ndiName) return run("slot_stream", { ...at, ndiName: what.ndiName }, `${pieceName}: ${label}`);
+    return run("slot_playlist", { ...at, playlist: what.playlist }, `${pieceName}: ${label}`);
   };
 
   return (
@@ -145,7 +151,8 @@ export function MosaicPanel({ device, profile, groups, background, top }: { devi
             <div className="mosaic-wall" key={g.id}>
               <div className="row-between">
                 <h4>{g.name ?? g.id}</h4>
-                <button className={`switch${on ? " on" : ""}`} aria-pressed={on} title="Show or hide this wall's own content" onClick={() => run("content", { group: g.id, on: !on })}>
+                {/* Off with nothing set aside: there is nothing to switch back on until a stream is picked. */}
+                <button className={`switch${on ? " on" : ""}`} aria-pressed={on} disabled={!on && st[`groups.${g.id}.canRestore`] === false} title={!on && st[`groups.${g.id}.canRestore`] === false ? "Nothing to switch back on. Pick what this wall shows first." : "Show or hide this wall's own content"} onClick={() => run("content", { group: g.id, on: !on })}>
                   {on ? "On" : "Off"}
                 </button>
               </div>
@@ -182,7 +189,7 @@ export function MosaicPanel({ device, profile, groups, background, top }: { devi
                 })}
                 {!slots.length && <span className="muted screen-note">{on ? "Nothing placed on this wall yet. Pick a split." : "This wall's content is off."}</span>}
               </div>}
-              {top && !slots.length && <p className="muted">{on ? "Nothing placed on this wall yet. Pick a split." : "This wall's content is off, so it shows the background."}</p>}
+              {top && !slots.length && <p className="muted">This wall shows the background. Tap a stream beside the picture to put it on the wall, or pick a preset.</p>}
               {(g.presets?.length ?? 0) > 0 && (
                 <div className="preset-row">
                   <span className="muted">Presets</span>
@@ -250,7 +257,7 @@ export function MosaicPanel({ device, profile, groups, background, top }: { devi
             )}
             {target.kind === "slot" && (
               <div className="side-actions">
-                <button className="btn" disabled={!playing(targetSlot ?? {})} title="Takes this piece's own content away, so the background shows there" onClick={() => run("slot_empty", { group: target.group, slot: target.slot }, `${targetSlot?.name}: background`)}>Show the background here</button>
+                <button className="btn" disabled={!playing(targetSlot ?? {})} title="Takes this piece's own content away, so the background shows there" onClick={() => run("slot_empty", { group: target.group, slot: target.slot }, `${pieceName}: background`)}>Show the background here</button>
                 {!!profile.commands.restart_videos && <button className="btn" onClick={() => run("restart_videos", { group: target.group }, "Videos restarted")}>Restart videos</button>}
               </div>
             )}

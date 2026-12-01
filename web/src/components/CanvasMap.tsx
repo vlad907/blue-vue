@@ -87,9 +87,9 @@ export function CanvasMap({ device, profile, groups }: { device: UiDevice; profi
                 );
               })}
               {!slots.length && (
-                <button className="canvas-piece" onClick={() => { m.pickGroup(a.group.id); setLoose(undefined); }}>
+                <button className={`canvas-piece${m.selected(a.group.id, 1) ? " selected" : ""}`} style={{ inset: 0 }} aria-pressed={m.selected(a.group.id, 1)} title={`${a.group.name ?? a.group.id}: showing the background`} onClick={() => { m.pickGroup(a.group.id); setLoose(undefined); }}>
                   <span>{a.group.name ?? a.group.id}</span>
-                  <b>{on ? "Nothing placed" : "Off: background"}</b>
+                  <b>Background</b>
                 </button>
               )}
             </div>
