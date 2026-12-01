@@ -21,13 +21,15 @@ export function CanvasMap({ device, profile, groups }: { device: UiDevice; profi
   const width = Number(st["canvas.width"]);
   const height = Number(st["canvas.height"]);
   // Screens that show a part of the canvas. One fed straight from a source isn't on the picture.
-  const outputs = (Array.isArray(st.outputList) ? (st.outputList as Output[]) : []).filter((o) => o.crop && o.enabled !== false && (o.source ?? "canvas") === "canvas" && o.crop.w > 0 && o.crop.h > 0);
+  // A switched-off screen still marks its wall's area (a wall laid over a screen has one of its own, off).
+  const every = (Array.isArray(st.outputList) ? (st.outputList as Output[]) : []).filter((o) => o.crop && (o.source ?? "canvas") === "canvas" && o.crop.w > 0 && o.crop.h > 0);
+  const outputs = every.filter((o) => o.enabled !== false);
   if (!(width > 0 && height > 0) || !outputs.length) return <MosaicPanel device={device} profile={profile} groups={groups} background />;
 
   const pct = (x: number, y: number, w: number, h: number) => ({ left: `${(x / width) * 100}%`, top: `${(y / height) * 100}%`, width: `${(w / width) * 100}%`, height: `${(h / height) * 100}%` });
   // A wall's area is the box around its screens.
   const areas = groups.flatMap((g) => {
-    const mine = outputs.filter((o) => o.group === g.id).map((o) => o.crop!);
+    const mine = every.filter((o) => o.group === g.id).map((o) => o.crop!);
     if (!mine.length) return [];
     const x = Math.min(...mine.map((c) => c.x)), y = Math.min(...mine.map((c) => c.y));
     return [{ group: g, x, y, w: Math.max(...mine.map((c) => c.x + c.w)) - x, h: Math.max(...mine.map((c) => c.y + c.h)) - y }];
@@ -40,7 +42,9 @@ export function CanvasMap({ device, profile, groups }: { device: UiDevice; profi
         <Preview url={`/api/v2/canvases/${encodeURIComponent(device.id)}/preview.jpg`} everyMs={500} />
         {/* Screens outside any wall can be tapped for a note; a wall's screens are only its bezel lines. */}
         {outputs.map((o) => {
-          const inWall = groups.some((g) => g.id === o.group);
+          // In a wall, or under one laid over it (its middle is inside that wall's area).
+          const mid = { x: o.crop!.x + o.crop!.w / 2, y: o.crop!.y + o.crop!.h / 2 };
+          const inWall = groups.some((g) => g.id === o.group) || (!o.group && !o.angle && areas.some((a) => a.group.id.startsWith("bv-") && mid.x >= a.x && mid.x <= a.x + a.w && mid.y >= a.y && mid.y <= a.y + a.h));
           const style = { ...pct(o.crop!.x, o.crop!.y, o.crop!.w, o.crop!.h), transform: o.angle ? `rotate(${o.angle}deg)` : undefined };
           return inWall
             ? <i key={o.id} className="canvas-bezel" style={style} />
@@ -87,7 +91,7 @@ export function CanvasMap({ device, profile, groups }: { device: UiDevice; profi
           ))}
         </nav>
       )}
-      {loose && <p className="help">{loose} can't be given its own stream yet: it isn't a wall in the mosaic engine, so it shows whatever lies under it (the background, or a wall it overlaps).</p>}
+      {loose && <p className="help">{loose} isn't a wall, so it shows whatever lies under it (the background, or a wall it overlaps). To choose what it plays, give it its own wall in Admin → Touch panel.</p>}
     </div>
   );
   return <MosaicPanel device={device} profile={profile} groups={groups} background top={map} />;

@@ -1,5 +1,6 @@
 import { soundLinks, type Touch } from "../api.ts";
 import { TABS } from "../tabs.ts";
+import { adminApi } from "./adminApi.ts";
 import { useDraft } from "./draft.tsx";
 import { Check, Field, Pick } from "./forms.tsx";
 import { useLive } from "./live.tsx";
@@ -22,7 +23,7 @@ function tidy(t: Touch): Touch | undefined {
 }
 
 export function TouchPanel() {
-  const { site, update, dirty } = useDraft();
+  const { site, update, dirty, notice } = useDraft();
   const live = useLive();
   const hiddenTabs = new Set(site.hiddenTabs ?? []);
   const canvases = site.devices.filter((d) => d.profile === "mosaic-engine");
@@ -118,6 +119,7 @@ export function TouchPanel() {
                 );
               });
             })()}
+            <ScreenWalls canvas={c.id} state={live?.devices[c.id]?.state ?? {}} notice={notice} />
             {shown && rows.map((w) => {
               const saved = c.touch?.walls?.[w.id];
               const all = (w.arrangements ?? []).map((a) => a.id);
@@ -156,6 +158,48 @@ export function TouchPanel() {
           </section>
         );
       })}
+    </div>
+  );
+}
+
+interface Screen { id: string; name?: string; group?: string; source?: string; angle?: number; crop?: { x: number; y: number; w: number; h: number } }
+
+/** The id of the wall Blue Vue lays over a screen; the prefix marks the ones it made. */
+const wallFor = (screen: string) => `bv-${screen}`;
+
+/**
+ * Screens of a canvas that aren't in any wall: they show whatever lies under them, so staff can't
+ * give them a stream. One press lays a wall of its own over a screen (in the mosaic engine, at
+ * once, not with Save & apply); it then shows on Video Walls like any other wall.
+ */
+function ScreenWalls({ canvas, state, notice }: { canvas: string; state: Record<string, unknown>; notice: (text: string) => void }) {
+  const outputs = Array.isArray(state.outputList) ? (state.outputList as Screen[]) : [];
+  const walls = Array.isArray(state.groupList) ? (state.groupList as { id: string; name?: string }[]) : [];
+  const loose = outputs.filter((o) => !o.group && (o.source ?? "canvas") === "canvas" && o.crop && o.crop.w > 0 && o.crop.h > 0);
+  const made = walls.filter((w) => w.id.startsWith("bv-"));
+  const candidates = loose.filter((o) => !walls.some((w) => w.id === wallFor(o.id)));
+  if (!candidates.length && !made.length) return null;
+  const run = (what: string, command: string, params: Record<string, unknown>) =>
+    adminApi.command(canvas, command, params).then(() => notice(what), (err: Error) => notice(`${what} failed: ${err.message}`));
+  return (
+    <div className="source-group">
+      <div className="muted">Screens outside a wall</div>
+      <p className="help">These show whatever lies under them on the canvas, so staff can't choose what they play. Giving one its own wall lets staff pick a stream for it on Video Walls. This changes the mosaic engine's layout straight away. The stream is drawn at the size of the screen's patch of the canvas, so it can look softer than on the main wall.</p>
+      {candidates.map((o) => (
+        <div className="row-tight" key={o.id}>
+          <span>{o.name ?? o.id}</span>
+          {o.angle
+            ? <span className="muted">tilted: a wall can't follow its angle</span>
+            : <button className="btn small" onClick={() => run(`${o.name ?? o.id} now has its own wall`, "screen_wall_make", { id: wallFor(o.id), name: o.name ?? o.id, x: o.crop!.x, y: o.crop!.y, width: o.crop!.w, height: o.crop!.h })}>Give it its own wall</button>}
+        </div>
+      ))}
+      {made.map((w) => (
+        <div className="row-tight" key={w.id}>
+          <span>{w.name ?? w.id}</span>
+          <span className="muted">has its own wall</span>
+          <button className="btn small" onClick={() => run(`${w.name ?? w.id} follows the canvas again`, "screen_wall_remove", { group: w.id })}>Undo</button>
+        </div>
+      ))}
     </div>
   );
 }

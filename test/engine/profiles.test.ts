@@ -946,6 +946,34 @@ test("mosaic engine without the API key is refused (401) and says so", async () 
   }
 });
 
+test("a screen outside any wall gets a wall of its own laid over it, and loses it again", async () => {
+  const seen: string[] = [];
+  const engine = createHttpServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      if (req.method !== "GET") seen.push(`${req.method} ${req.url} ${body}`);
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ groups: [] }));
+    });
+  });
+  await new Promise<void>((r) => engine.listen(0, "127.0.0.1", r));
+  const { manager, cleanup } = setup();
+  try {
+    manager.apply(site({ devices: [{ id: "m", name: "M", profile: "mosaic-engine", settings: { host: "127.0.0.1", port: (engine.address() as { port: number }).port, canvas: "canvas-1" } }] }));
+    await manager.execute("m", "screen_wall_make", { id: "bv-out-7", name: "top left", x: 2100, y: 160, width: 843, height: 474 });
+    assert.equal(seen[0].split(" ").slice(0, 2).join(" "), "POST /api/walls?canvas=canvas-1");
+    assert.deepEqual(JSON.parse(seen[0].slice(seen[0].indexOf("{"))), { id: "bv-out-7", name: "top left", cols: 1, rows: 1, x: 2100, y: 160, outputWidth: 843, outputHeight: 474, rotation: 0, gapX: 0, gapY: 0, fitCanvas: false });
+    // The screen the engine makes for the new wall is switched off: the real one is left alone.
+    assert.equal(seen[1], 'PATCH /api/outputs/bv-out-7-1?canvas=canvas-1 {"enabled": false}');
+    await manager.execute("m", "screen_wall_remove", { group: "bv-out-7" });
+    assert.equal(seen[2], "DELETE /api/walls/bv-out-7?outputs=delete&canvas=canvas-1 ");
+  } finally {
+    cleanup();
+    engine.close();
+  }
+});
+
 test("bad profiles and devices are reported, not fatal", () => {
   const { lib, manager, state, cleanup } = setup();
   try {
