@@ -2,12 +2,12 @@ import { useState } from "react";
 import type { UiDevice, UiProfile } from "../api.ts";
 import { useApp } from "../context.tsx";
 import { Preview } from "../views/Remote.tsx";
-import { MosaicPanel, type MosaicGroup } from "./MosaicPanel.tsx";
+import { MosaicPanel, boxes, playing, type MapApi, type MosaicGroup } from "./MosaicPanel.tsx";
 
-// A whole canvas at a glance: the live picture the media server is sending
-// out, with every screen drawn where it sits on it. Tap a screen to pick its
-// wall; the wall's split, pieces and sources then show underneath, where a
-// piece is given a stream or emptied so the background shows through.
+// A whole canvas as one layout: the live picture the media server is sending
+// out, with every screen drawn where it sits and each wall cut into the pieces
+// of its split. Tap a piece, then tap what it shows in the list beside the
+// picture. The picked wall's own settings (on, split, presets) sit under it.
 // A canvas whose engine doesn't report its screens keeps the walls one under
 // the other, as before.
 
@@ -16,7 +16,6 @@ interface Output { id: string; name?: string; group?: string; source?: string; e
 export function CanvasMap({ device, profile, groups }: { device: UiDevice; profile: UiProfile; groups: MosaicGroup[] }) {
   const { state } = useApp();
   const st = state.devices[device.id]?.state ?? {};
-  const [picked, setPicked] = useState<string>();
   const [loose, setLoose] = useState<string>();
 
   const width = Number(st["canvas.width"]);
@@ -25,46 +24,71 @@ export function CanvasMap({ device, profile, groups }: { device: UiDevice; profi
   const outputs = (Array.isArray(st.outputList) ? (st.outputList as Output[]) : []).filter((o) => o.crop && o.enabled !== false && (o.source ?? "canvas") === "canvas" && o.crop.w > 0 && o.crop.h > 0);
   if (!(width > 0 && height > 0) || !outputs.length) return <MosaicPanel device={device} profile={profile} groups={groups} background />;
 
-  const current = groups.find((g) => g.id === picked) ?? groups[0];
-  const pick = (o: Output) => {
-    if (o.group && groups.some((g) => g.id === o.group)) {
-      setPicked(o.group);
-      setLoose(undefined);
-    } else setLoose(o.name ?? o.id);
-  };
+  const pct = (x: number, y: number, w: number, h: number) => ({ left: `${(x / width) * 100}%`, top: `${(y / height) * 100}%`, width: `${(w / width) * 100}%`, height: `${(h / height) * 100}%` });
+  // A wall's area is the box around its screens.
+  const areas = groups.flatMap((g) => {
+    const mine = outputs.filter((o) => o.group === g.id).map((o) => o.crop!);
+    if (!mine.length) return [];
+    const x = Math.min(...mine.map((c) => c.x)), y = Math.min(...mine.map((c) => c.y));
+    return [{ group: g, x, y, w: Math.max(...mine.map((c) => c.x + c.w)) - x, h: Math.max(...mine.map((c) => c.y + c.h)) - y }];
+  });
+  const undrawn = groups.filter((g) => !areas.some((a) => a.group === g));
 
-  return (
+  const map = (m: MapApi) => (
     <div className="canvas-map">
       <div className="canvas-frame" style={{ aspectRatio: `${width} / ${height}` }}>
         <Preview url={`/api/v2/canvases/${encodeURIComponent(device.id)}/preview.jpg`} everyMs={500} />
+        {/* Screens outside any wall can be tapped for a note; a wall's screens are only its bezel lines. */}
         {outputs.map((o) => {
-          const c = o.crop!;
-          const wall = groups.find((g) => g.id === o.group);
+          const inWall = groups.some((g) => g.id === o.group);
+          const style = { ...pct(o.crop!.x, o.crop!.y, o.crop!.w, o.crop!.h), transform: o.angle ? `rotate(${o.angle}deg)` : undefined };
+          return inWall
+            ? <i key={o.id} className="canvas-bezel" style={style} />
+            : <button key={o.id} className="canvas-screen loose" style={style} title={`${o.name ?? o.id}: not part of a wall`} onClick={() => setLoose(o.name ?? o.id)}><span>{o.name ?? o.id}</span></button>;
+        })}
+        {areas.map((a) => {
+          const slots = m.slotsOf(a.group.id);
+          const layout = boxes(m.arrangementOf(a.group.id), slots.length);
+          const on = m.onOf(a.group.id);
           return (
-            <button
-              key={o.id}
-              className={`canvas-screen${wall && wall === current ? " selected" : ""}${wall ? "" : " loose"}`}
-              style={{ left: `${(c.x / width) * 100}%`, top: `${(c.y / height) * 100}%`, width: `${(c.w / width) * 100}%`, height: `${(c.h / height) * 100}%`, transform: o.angle ? `rotate(${o.angle}deg)` : undefined }}
-              title={wall ? `${o.name ?? o.id}: part of ${wall.name ?? wall.id}` : `${o.name ?? o.id}: not part of a wall`}
-              aria-pressed={!!wall && wall === current}
-              onClick={() => pick(o)}
-            >
-              <span>{o.name ?? o.id}</span>
-            </button>
+            <div key={a.group.id} className={`canvas-wall${m.group === a.group.id ? " current" : ""}${on ? "" : " off"}`} style={pct(a.x, a.y, a.w, a.h)}>
+              {slots.map((s, i) => {
+                const [l, t, w, h] = layout[i] ?? [0, 0, 100, 100];
+                const selected = m.selected(a.group.id, s.slot);
+                return (
+                  <button
+                    key={s.slot}
+                    className={`canvas-piece${selected ? " selected" : ""}${s.signal === "lost" ? " lost" : ""}`}
+                    style={{ left: `${l}%`, top: `${t}%`, width: `${w}%`, height: `${h}%` }}
+                    aria-pressed={selected}
+                    title={`${a.group.name ?? a.group.id}: ${s.name}`}
+                    onClick={() => { m.pickSlot(a.group.id, s.slot); setLoose(undefined); }}
+                  >
+                    <span>{slots.length > 1 ? s.name : a.group.name ?? a.group.id}</span>
+                    <b>{playing(s)?.text ?? "Background"}</b>
+                    {s.signal === "lost" && <em>No signal</em>}
+                  </button>
+                );
+              })}
+              {!slots.length && (
+                <button className="canvas-piece" onClick={() => { m.pickGroup(a.group.id); setLoose(undefined); }}>
+                  <span>{a.group.name ?? a.group.id}</span>
+                  <b>{on ? "Nothing placed" : "Off: background"}</b>
+                </button>
+              )}
+            </div>
           );
         })}
       </div>
-      {loose && <p className="help">{loose} isn't part of a wall, so it shows whatever lies under it: the background, or a wall it overlaps. To switch it on its own, make it a 1 × 1 group in the mosaic editor.</p>}
-      {groups.length > 1 && (
-        <nav className="seg canvas-walls" aria-label="Walls of this canvas">
-          {groups.map((g) => (
-            <button key={g.id} className={g === current ? "active" : ""} aria-current={g === current ? "true" : undefined} onClick={() => { setPicked(g.id); setLoose(undefined); }}>
-              {g.name ?? g.id}
-            </button>
+      {undrawn.length > 0 && (
+        <nav className="seg canvas-walls" aria-label="Walls not drawn on the picture">
+          {undrawn.map((g) => (
+            <button key={g.id} className={m.group === g.id ? "active" : ""} onClick={() => { m.pickGroup(g.id); setLoose(undefined); }}>{g.name ?? g.id}</button>
           ))}
         </nav>
       )}
-      <MosaicPanel key={current?.id ?? "none"} device={device} profile={profile} groups={current ? [current] : []} background />
+      {loose && <p className="help">{loose} can't be given its own stream yet: it isn't a wall in the mosaic engine, so it shows whatever lies under it (the background, or a wall it overlaps).</p>}
     </div>
   );
+  return <MosaicPanel device={device} profile={profile} groups={groups} background top={map} />;
 }

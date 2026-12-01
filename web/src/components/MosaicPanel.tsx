@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { api, type UiDevice, type UiProfile } from "../api.ts";
 import { useApp } from "../context.tsx";
 import { isOn } from "../template.ts";
@@ -9,7 +9,7 @@ import { Preview } from "../views/Remote.tsx";
 // it should show in the list beside it. Used for mosaic engines that report
 // splits; older ones keep the plain controls.
 
-interface Slot { slot: number; name: string; ndiName: string; playlist: string; video: string; signal?: string }
+export interface Slot { slot: number; name: string; ndiName: string; playlist: string; video: string; signal?: string }
 interface Arrangement { id: string; name: string; slots: number }
 export interface MosaicGroup { id: string; name?: string; presets?: { id: string; name: string }[]; arrangements?: Arrangement[] }
 type Target = { kind: "slot"; group: string; slot: number } | { kind: "background" };
@@ -30,7 +30,7 @@ export function streamLabel(ndi: string) {
   return m ? { short: m[1], detail: m[2] } : { short: ndi, detail: "" };
 }
 
-function playing(c: { ndiName?: string; playlist?: string; video?: string }) {
+export function playing(c: { ndiName?: string; playlist?: string; video?: string }) {
   if (c.ndiName) return { text: streamLabel(c.ndiName).short, kind: "Stream" };
   if (c.playlist) return { text: c.playlist, kind: "Playlist" };
   if (c.video) return { text: c.video, kind: "Video" };
@@ -43,17 +43,34 @@ function streamUrl(device: UiDevice, ndiName: string) {
 }
 
 /** Where each piece of a split sits, in percent of the wall: [left, top, width, height]. */
-function boxes(arrangement: string, count: number): [number, number, number, number][] {
+export function boxes(arrangement: string, count: number): [number, number, number, number][] {
   if (arrangement === "five" && count === 5) return [[25, 0, 50, 100], [0, 0, 25, 50], [0, 50, 25, 50], [75, 0, 25, 50], [75, 50, 25, 50]];
   const cols = arrangement === "two" ? 2 : arrangement === "quad" ? 2 : Math.ceil(Math.sqrt(count));
   const rows = Math.ceil(count / cols);
   return Array.from({ length: count }, (_, i) => [((i % cols) * 100) / cols, (Math.floor(i / cols) * 100) / rows, 100 / cols, 100 / rows]);
 }
 
-export function MosaicPanel({ device, profile, groups, background }: { device: UiDevice; profile: UiProfile; groups: MosaicGroup[]; background: boolean }) {
+/** What the picture of a whole canvas needs to draw the walls' pieces on itself and pick one. */
+export interface MapApi {
+  group?: string; // the wall whose settings show under the picture
+  slotsOf: (group: string) => Slot[];
+  arrangementOf: (group: string) => string;
+  onOf: (group: string) => boolean;
+  selected: (group: string, slot: number) => boolean;
+  pickSlot: (group: string, slot: number) => void;
+  pickGroup: (group: string) => void;
+}
+
+/**
+ * `top` draws the whole canvas above the walls, beside the source list. With it the walls'
+ * pieces are on that picture, so only the picked wall's settings (on, split, presets) are
+ * listed under it, without a drawing of their own.
+ */
+export function MosaicPanel({ device, profile, groups, background, top }: { device: UiDevice; profile: UiProfile; groups: MosaicGroup[]; background: boolean; top?: (map: MapApi) => ReactNode }) {
   const { state, act } = useApp();
   const st = state.devices[device.id]?.state ?? {};
   const [picked, setPicked] = useState<Target>();
+  const [pickedGroup, setPickedGroup] = useState<string>();
   const run = (command: string, params: Record<string, unknown>, ok?: string) => act(() => api.command(device.id, command, params), ok);
 
   // The admin may have narrowed the list (Wall sources page), e.g. to leave out the media server's own outputs.
@@ -72,6 +89,18 @@ export function MosaicPanel({ device, profile, groups, background }: { device: U
     : picked && slotsOf(picked.group).some((s) => s.slot === picked.slot) ? picked
     : first;
   const targetGroup = target?.kind === "slot" ? groups.find((g) => g.id === target.group) : undefined;
+  // On the canvas picture: the wall last touched, which may have no pieces to pick (its content is off).
+  const mapGroup = groups.find((g) => g.id === pickedGroup) ?? targetGroup ?? groups[0];
+  const listed = top ? (mapGroup ? [mapGroup] : []) : groups;
+  const mapApi: MapApi = {
+    group: mapGroup?.id,
+    slotsOf,
+    arrangementOf: (g) => String(st[`groups.${g}.arrangement`] ?? ""),
+    onOf: (g) => isOn(st[`groups.${g}.on`]),
+    selected: (g, slot) => target?.kind === "slot" && target.group === g && target.slot === slot,
+    pickSlot: (g, slot) => { setPicked({ kind: "slot", group: g, slot }); setPickedGroup(g); },
+    pickGroup: (g) => { setPickedGroup(g); const s = slotsOf(g)[0]; if (s) setPicked({ kind: "slot", group: g, slot: s.slot }); },
+  };
   const targetSlot = target?.kind === "slot" ? slotsOf(target.group).find((s) => s.slot === target.slot) : undefined;
   const current = target?.kind === "background" ? bg : targetSlot;
   // What's on the picked piece stays in the list even if it isn't one of the ticked streams, so it shows as chosen.
@@ -93,7 +122,8 @@ export function MosaicPanel({ device, profile, groups, background }: { device: U
   return (
     <div className="mosaic">
       <div className="mosaic-walls">
-        {groups.map((g) => {
+        {top?.(mapApi)}
+        {listed.map((g) => {
           const slots = slotsOf(g.id);
           const arrangement = String(st[`groups.${g.id}.arrangement`] ?? "");
           const on = isOn(st[`groups.${g.id}.on`]);
@@ -121,7 +151,7 @@ export function MosaicPanel({ device, profile, groups, background }: { device: U
                   </button>
                 ))}
               </div>}
-              <div className={`screen${arrangement === "five" ? " wide" : ""}${on ? "" : " off"}`}>
+              {!top && <div className={`screen${arrangement === "five" ? " wide" : ""}${on ? "" : " off"}`}>
                 {slots.map((s, i) => {
                   const [l, t, w, h] = layout[i] ?? [0, 0, 100, 100];
                   const now = playing(s);
@@ -142,7 +172,8 @@ export function MosaicPanel({ device, profile, groups, background }: { device: U
                   );
                 })}
                 {!slots.length && <span className="muted screen-note">{on ? "Nothing placed on this wall yet. Pick a split." : "This wall's content is off."}</span>}
-              </div>
+              </div>}
+              {top && !slots.length && <p className="muted">{on ? "Nothing placed on this wall yet. Pick a split." : "This wall's content is off, so it shows the background."}</p>}
               {(g.presets?.length ?? 0) > 0 && (
                 <div className="preset-row">
                   <span className="muted">Presets</span>

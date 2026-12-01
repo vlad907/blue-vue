@@ -346,3 +346,14 @@ button.small { padding: 4px 10px; font-size: 13px; font-weight: 600; border-radi
 .canvas-screen.selected { border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); background: rgba(90, 140, 255, .18); z-index: 1; }
 .canvas-screen.loose { border-style: dashed; border-color: rgba(232, 238, 251, .35); }
 .canvas-walls { flex-wrap: wrap; }
+
+/* A wall on the canvas picture, cut into the pieces of its split. */
+.canvas-bezel { position: absolute; box-sizing: border-box; border: 1px solid rgba(232, 238, 251, .35); pointer-events: none; }
+.canvas-wall { position: absolute; box-sizing: border-box; border: 2px solid rgba(232, 238, 251, .7); }
+.canvas-wall.current { border-color: var(--accent); z-index: 1; }
+.canvas-wall.off .canvas-piece { background: rgba(5, 8, 15, .45); }
+.canvas-piece { position: absolute; box-sizing: border-box; padding: 4px; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 2px; background: transparent; border: 1px solid rgba(232, 238, 251, .45); color: #fff; overflow: hidden; text-align: left; }
+.canvas-piece span, .canvas-piece b, .canvas-piece em { padding: 1px 6px; border-radius: 5px; background: rgba(5, 8, 15, .72); font-size: clamp(9px, 1vw, 13px); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.canvas-piece span { color: #d5def0; font-weight: 600; }
+.canvas-piece em { font-style: normal; color: var(--warn); }
+.canvas-piece.selected { box-shadow: inset 0 0 0 3px var(--accent); background: rgba(90, 140, 255, .2); z-index: 1; }
