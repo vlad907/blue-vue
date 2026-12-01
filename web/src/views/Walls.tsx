@@ -25,7 +25,7 @@ export function Walls() {
   const canvases = ui.devices
     .filter((d) => ui.profiles[d.profile]?.capabilities.layoutPresets && !d.touch?.hidden)
     .map((d) => ({ device: d, profile: ui.profiles[d.profile] }))
-    .filter((c) => mosaicParts(c.device, c.profile, none, state.devices[c.device.id]?.state.groupList).any);
+    .filter((c) => mosaicParts(c.device, c.profile, none, state.devices[c.device.id]?.state.groupList, hasBackdrop(c.profile, state.devices[c.device.id]?.state)).any);
   const picked = usePicked();
 
   // One canvas at a time: with several, a sub-menu picks which.
@@ -92,23 +92,27 @@ function CanvasSound({ device, profile }: { device: UiDevice; profile: UiProfile
   );
 }
 
+/** Whether a canvas's background can be chosen from tiles: the engine reports it and the device type has the command. */
+const hasBackdrop = (profile: UiProfile, st: Record<string, unknown> | undefined) => !!profile.commands.background_stream && st?.["background.signal"] !== undefined;
+
 /** What a canvas has to show outside the TV wall cards: its unlinked walls (drawn or plain) and engine-wide controls. */
-function mosaicParts(device: UiDevice, profile: UiProfile, skip: Set<string>, list: unknown) {
+function mosaicParts(device: UiDevice, profile: UiProfile, skip: Set<string>, list: unknown, backdrop = false) {
   const groupControl = profile.controls.find((c) => c.type === "group" && c.repeat);
   const unlinked = Array.isArray(list) ? (list as { id: string; name?: string }[]).filter((g) => !skip.has(g.id) && wallShown(device, g.id)) : [];
   // Walls the engine reports splits for are drawn; tap a piece, then its source. The rest keep the plain controls.
   const drawn = unlinked.filter((g) => canDraw(profile, g as MosaicGroup)) as MosaicGroup[];
   const plain = unlinked.filter((g) => !canDraw(profile, g as MosaicGroup));
-  // The drawn panel has the background in it, so the plain background card (a group with no repeat) is left out.
+  // The drawn panel has the background in it (`backdrop`: also on a canvas with no walls, as tiles to
+  // tap), so the plain background card (a group with no repeat) is left out.
   // Its sound outputs get the one "Sound" choice (CanvasSound) in place of their plain controls.
   const sound = soundOf(profile);
-  const others: Control[] = profile.controls.filter((c) => c !== groupControl && !(sound && c.repeat === `state.${sound.outputsFrom}`) && (c.type === "presets" || (c.type === "group" && (!drawn.length || !!c.repeat))));
-  return { groupControl, drawn, plain, others, unlinked: unlinked.length > 0, any: unlinked.length > 0 || others.length > 0 };
+  const others: Control[] = profile.controls.filter((c) => c !== groupControl && !(sound && c.repeat === `state.${sound.outputsFrom}`) && (c.type === "presets" || (c.type === "group" && ((!drawn.length && !backdrop) || !!c.repeat))));
+  return { groupControl, drawn, plain, others, unlinked: unlinked.length > 0, any: unlinked.length > 0 || others.length > 0 || backdrop };
 }
 
 function MosaicSection({ device, profile, skip }: { device: UiDevice; profile: UiProfile; skip: Set<string> }) {
   const { state } = useApp();
-  const { groupControl, drawn, plain, others, any } = mosaicParts(device, profile, skip, state.devices[device.id]?.state.groupList);
+  const { groupControl, drawn, plain, others, any } = mosaicParts(device, profile, skip, state.devices[device.id]?.state.groupList, hasBackdrop(profile, state.devices[device.id]?.state));
   if (!any) return null;
   return (
     <div className="mosaic-section">

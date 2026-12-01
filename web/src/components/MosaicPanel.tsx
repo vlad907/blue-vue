@@ -59,6 +59,9 @@ export interface MapApi {
   selected: (group: string, slot: number) => boolean;
   pickSlot: (group: string, slot: number) => void;
   pickGroup: (group: string) => void;
+  /** Present when the canvas has a background to choose. */
+  pickBackground?: () => void;
+  backgroundPicked: boolean;
 }
 
 /**
@@ -83,7 +86,11 @@ export function MosaicPanel({ device, profile, groups, background, top }: { devi
   const hasBackground = background && st["background.signal"] !== undefined && !!profile.commands.background_stream;
 
   // What's picked may have gone (the split changed): fall back to the first piece.
-  const first = groups[0] && slotsOf(groups[0].id)[0] ? ({ kind: "slot", group: groups[0].id, slot: slotsOf(groups[0].id)[0].slot } as Target) : undefined;
+  // A canvas with no walls has only its background to choose, so that is picked from the start.
+  const first: Target | undefined =
+    groups[0] && slotsOf(groups[0].id)[0] ? { kind: "slot", group: groups[0].id, slot: slotsOf(groups[0].id)[0].slot }
+    : !groups.length && hasBackground ? { kind: "background" }
+    : undefined;
   const target: Target | undefined =
     picked?.kind === "background" ? (hasBackground ? picked : first)
     : picked && slotsOf(picked.group).some((s) => s.slot === picked.slot) ? picked
@@ -100,6 +107,8 @@ export function MosaicPanel({ device, profile, groups, background, top }: { devi
     selected: (g, slot) => target?.kind === "slot" && target.group === g && target.slot === slot,
     pickSlot: (g, slot) => { setPicked({ kind: "slot", group: g, slot }); setPickedGroup(g); },
     pickGroup: (g) => { setPickedGroup(g); const s = slotsOf(g)[0]; if (s) setPicked({ kind: "slot", group: g, slot: s.slot }); },
+    pickBackground: hasBackground ? () => setPicked({ kind: "background" }) : undefined,
+    backgroundPicked: target?.kind === "background",
   };
   const targetSlot = target?.kind === "slot" ? slotsOf(target.group).find((s) => s.slot === target.slot) : undefined;
   const current = target?.kind === "background" ? bg : targetSlot;
@@ -190,7 +199,7 @@ export function MosaicPanel({ device, profile, groups, background, top }: { devi
         {hasBackground && (
           <button className={`backdrop${target?.kind === "background" ? " selected" : ""}`} aria-pressed={target?.kind === "background"} onClick={() => setPicked({ kind: "background" })}>
             {bg.ndiName && bg.on && <Preview key={bg.ndiName} url={streamUrl(device, bg.ndiName)} everyMs={1000} quiet />}
-            <small>Background (under every wall)</small>
+            <small>{groups.length ? "Background (under every wall)" : "Showing now"}</small>
             <b>{playing(bg)?.text ?? "Nothing chosen"}</b>
             <span className={`pill ${bg.on ? "ok" : ""}`}>{bg.on ? "on" : "off"}</span>
           </button>
@@ -200,7 +209,7 @@ export function MosaicPanel({ device, profile, groups, background, top }: { devi
       <aside className="mosaic-side">
         {target ? (
           <>
-            <h4>Show on {where}</h4>
+            <h4>{target.kind === "background" && !groups.length ? "Show on this screen" : `Show on ${where}`}</h4>
             {target.kind === "background" && (
               <div className="row-between side-row">
                 <span>Background</span>

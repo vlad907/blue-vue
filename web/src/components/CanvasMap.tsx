@@ -48,7 +48,16 @@ export function CanvasMap({ device, profile, groups }: { device: UiDevice; profi
           const style = { ...pct(o.crop!.x, o.crop!.y, o.crop!.w, o.crop!.h), transform: o.angle ? `rotate(${o.angle}deg)` : undefined };
           return inWall
             ? <i key={o.id} className="canvas-bezel" style={style} />
-            : <button key={o.id} className="canvas-screen loose" style={style} title={`${o.name ?? o.id}: not part of a wall`} onClick={() => setLoose(o.name ?? o.id)}><span>{o.name ?? o.id}</span></button>;
+            : <button
+                key={o.id}
+                className={`canvas-screen loose${!groups.length && m.backgroundPicked ? " selected" : ""}`}
+                style={style}
+                title={groups.length ? `${o.name ?? o.id}: not part of a wall` : o.name ?? o.id}
+                // A canvas without walls has one thing to choose, its background: any screen picks it.
+                onClick={() => (!groups.length && m.pickBackground ? m.pickBackground() : setLoose(o.name ?? o.id))}
+              >
+                <span>{o.name ?? o.id}</span>
+              </button>;
         })}
         {areas.map((a) => {
           const slots = m.slotsOf(a.group.id);

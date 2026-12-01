@@ -691,6 +691,18 @@ simulator:
       "background.playlist": ""
       "background.video": ""
       "background.signal": ok
+    # A single screen with no wall: its content is the canvas background.
+    canvas-2:
+      layout: Bar Tower
+      groupList: []
+      "canvas.width": 1920
+      "canvas.height": 1080
+      outputList: [{ id: out-1, name: Bar tower, source: canvas, enabled: true, crop: { x: 0, y: 0, w: 1920, h: 1080 } }]
+      "background.on": true
+      "background.ndiName": "BOX2 (ZowieBoxPro-54404)"
+      "background.playlist": ""
+      "background.video": ""
+      "background.signal": ok
     canvas-3:
       layout: Ultrawide
       groupList:
