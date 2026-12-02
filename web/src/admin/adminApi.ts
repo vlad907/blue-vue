@@ -14,6 +14,7 @@ export interface SiteDevice {
   streams?: string[];
   touch?: Touch;
   sound?: SoundLink | SoundLink[];
+  speakers?: { device: string; zone: string | number }[];
 }
 
 export type SceneStep =

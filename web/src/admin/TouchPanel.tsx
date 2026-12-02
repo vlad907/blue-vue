@@ -63,6 +63,20 @@ export function TouchPanel() {
       else delete d.sound;
       return s;
     });
+  // Every zone of every audio device, to say which are a wall's speakers. A zone belongs to one wall.
+  const zones = site.devices.flatMap((d) =>
+    (Array.isArray(d.settings.zones) ? (d.settings.zones as { index: number; name: string }[]) : []).map((z) => ({ device: d.id, zone: z.index, label: site.devices.filter((x) => Array.isArray(x.settings.zones)).length > 1 ? `${d.name}: ${z.name}` : z.name })));
+  const isSpeaker = (c: { speakers?: { device: string; zone: string | number }[] }, z: { device: string; zone: number }) => (c.speakers ?? []).some((s) => s.device === z.device && String(s.zone) === String(z.zone));
+  const setSpeaker = (deviceId: string, z: { device: string; zone: number }, on: boolean) =>
+    update((s) => {
+      for (const d of s.devices) {
+        const kept = (d.speakers ?? []).filter((x) => !(x.device === z.device && String(x.zone) === String(z.zone)));
+        if (d.id === deviceId && on) kept.push({ device: z.device, zone: z.zone });
+        if (kept.length) d.speakers = kept;
+        else delete d.speakers;
+      }
+      return s;
+    });
   const wall = (t: Touch, id: string) => ((t.walls ??= {})[id] ??= {});
 
   return (
@@ -119,6 +133,18 @@ export function TouchPanel() {
                 );
               });
             })()}
+            {zones.length > 0 && (
+              <div className="source-group">
+                <div className="muted">Speakers of this wall</div>
+                <p className="help">Tick the audio zones that play this wall's sound. Staff then set their source and volume with the wall on Video Walls, and they leave the Audio page.</p>
+                <div className="source-ticks">
+                  {zones.map((z) => {
+                    const other = canvases.find((x) => x.id !== c.id && isSpeaker(x, z));
+                    return <Check key={`${z.device}|${z.zone}`} value={isSpeaker(c, z)} label={other ? `${z.label} (now with ${other.name})` : z.label} onChange={(on) => setSpeaker(c.id, z, on)} />;
+                  })}
+                </div>
+              </div>
+            )}
             <ScreenWalls canvas={c.id} state={live?.devices[c.id]?.state ?? {}} notice={notice} />
             {shown && rows.map((w) => {
               const saved = c.touch?.walls?.[w.id];

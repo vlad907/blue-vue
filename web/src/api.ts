@@ -54,7 +54,8 @@ export interface UiDevice {
   preview?: boolean; // an NDI stream of this device's picture is linked
   streams?: string[]; // mosaic canvas: the only NDI streams staff may choose from (absent: all)
   touch?: Touch; // mosaic canvas: what of it the touch panel shows
-  sound?: SoundLink | SoundLink[]; // mosaic canvas: the audio device source each of its sound outputs arrives on
+  sound?: SoundLink | SoundLink[];
+  speakers?: { device: string; zone: string | number }[]; // mosaic canvas: the audio zones that are this wall's speakers // mosaic canvas: the audio device source each of its sound outputs arrives on
 }
 
 /** One sound output of a canvas (the first, when `output` is absent) and the audio device source it is wired to. */

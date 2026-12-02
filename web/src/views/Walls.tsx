@@ -3,6 +3,7 @@ import { api, type Control, type UiDevice, type UiProfile } from "../api.ts";
 import { Controls } from "../components/Controls.tsx";
 import { CanvasMap } from "../components/CanvasMap.tsx";
 import { canDraw, streamLabel, wallShown, type MosaicGroup } from "../components/MosaicPanel.tsx";
+import { ZoneLevel, ZoneSource, speakersOf } from "../components/ZoneSound.tsx";
 import { useApp } from "../context.tsx";
 
 /** The wall picked in the sub-menu, kept in the address ("#walls/centre") so a reload or a bookmark comes back to it. */
@@ -57,7 +58,22 @@ const soundOf = (profile: UiProfile) => profile.capabilities.soundSource as Soun
  * how loud it is belongs to the Audio page.
  */
 function CanvasSound({ device, profile }: { device: UiDevice; profile: UiProfile }) {
-  const { state, act } = useApp();
+  const { ui, state, act } = useApp();
+  // With speakers of its own, the wall gets their whole sound here: where from, which TV, how loud.
+  const speakers = speakersOf(ui, device, state.devices);
+  if (speakers.length) {
+    return (
+      <div className="cards zones wall-sound">
+        {speakers.map((z) => (
+          <section className="card zone" key={`${z.device.id}|${z.id}`}>
+            <h3>Sound: {z.name}</h3>
+            <ZoneSource zones={[z]} toast={z.name} wall={device} />
+            <ZoneLevel zone={z} />
+          </section>
+        ))}
+      </div>
+    );
+  }
   const cap = soundOf(profile);
   const st = state.devices[device.id]?.state ?? {};
   const outputs = cap && Array.isArray(st[cap.outputsFrom]) ? (st[cap.outputsFrom] as { id: string; name?: string }[]) : [];

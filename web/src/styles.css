@@ -357,3 +357,12 @@ button.small { padding: 4px 10px; font-size: 13px; font-weight: 600; border-radi
 .canvas-piece span { color: #d5def0; font-weight: 600; }
 .canvas-piece em { font-style: normal; color: var(--warn); }
 .canvas-piece.selected { box-shadow: inset 0 0 0 3px var(--accent); background: rgba(90, 140, 255, .2); z-index: 1; }
+
+/* Where a zone's sound comes from, as buttons. */
+.zone-source { margin-bottom: 14px; }
+.zone-source h4 { margin: 0 0 8px; }
+.zone-source .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.zone-source .tile { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; }
+.zone-source .tile small { color: var(--muted); font-size: 12px; font-weight: 500; }
+.zone-source .field { margin-top: 12px; }
+.wall-sound { margin-top: 16px; }

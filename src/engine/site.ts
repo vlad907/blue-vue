@@ -35,6 +35,9 @@ const DeviceSchema = z.object({
   // output, named by `output`. A link without `output` (or a single link, as first saved) is
   // the canvas's first sound output.
   sound: z.union([SoundLink, z.array(SoundLink)]).optional(),
+  // For a mosaic engine canvas: the audio zones that are this wall's speakers. Staff set their
+  // sound with the wall on the Video Walls page, not on the Audio page.
+  speakers: z.array(z.object({ device: z.string().min(1), zone: z.union([z.string(), z.number()]) })).optional(),
   touch: z
     .object({
       hidden: z.boolean().optional(),
