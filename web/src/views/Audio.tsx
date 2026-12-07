@@ -5,8 +5,8 @@ import { useApp } from "../context.tsx";
 
 // Sound on its own page: every audio device (the Atlas DSP), one card per zone
 // with where its sound comes from, volume and mute, then anything that covers
-// the whole device, like its scenes. A zone that is the speakers of a video
-// wall isn't here: it is with its wall on the Video Walls page. Drawn from the
+// the whole device, like its scenes. A zone tied to a video wall hears TV sound
+// through that wall's own sound output, and chooses which TV. Drawn from the
 // device type's controls, so another audio processor gets the same page.
 
 export { audioDevices };
@@ -27,11 +27,11 @@ function AudioDevice({ device, title }: { device: UiDevice; title: boolean }) {
   const profile = ui.profiles[device.profile];
   const view = state.devices[device.id];
   const all = zonesOf(ui, device, view?.state ?? {});
-  // Zones that are a wall's speakers are with that wall (unless the admin hid the wall's canvas or the Video Walls page).
-  const walls = ui.hiddenTabs.includes("walls") ? [] : ui.devices.filter((d) => d.speakers?.length && !d.touch?.hidden);
+  // A zone the admin tied to a video wall takes its TV sound from that wall's sound output only,
+  // since that output's delay is set to match the screens the zone sits by.
+  const walls = ui.devices.filter((d) => d.speakers?.length);
   const wallOf = (z: Zone) => walls.find((w) => isSpeaker(w, z));
-  const zones = all.filter((z) => !wallOf(z));
-  const away = all.length - zones.length;
+  const zones = all;
   const rest: Control[] = profile.controls.filter((c) => !(c.type === "group" && c.repeat));
   const groups = zoneGroups(zones);
   const status = view?.problem ? "problem" : view?.online ? "online" : "offline";
@@ -52,7 +52,8 @@ function AudioDevice({ device, title }: { device: UiDevice; title: boolean }) {
                 <section className="card zone group" key={g.name}>
                   <h3>{g.name}</h3>
                   <p className="muted">{g.zones.map((z) => z.name).join(", ")}</p>
-                  <ZoneSource zones={g.zones} toast={g.name} />
+                  {/* Together only through a wall they all share. */}
+                  <ZoneSource zones={g.zones} toast={g.name} wall={g.zones.every((z) => wallOf(z) === wallOf(g.zones[0])) ? wallOf(g.zones[0]) : undefined} />
                 </section>
               ))}
             </div>
@@ -61,13 +62,12 @@ function AudioDevice({ device, title }: { device: UiDevice; title: boolean }) {
             {zones.map((z) => (
               <section className="card zone" key={z.id}>
                 <h3>{z.name}</h3>
-                <ZoneSource zones={[z]} toast={z.name} />
+                <ZoneSource zones={[z]} toast={z.name} wall={wallOf(z)} />
                 <ZoneLevel zone={z} />
               </section>
             ))}
           </div>
           {!all.length && <p className="empty">No zones are set up for {device.name}. Add them on the device in the admin.</p>}
-          {away > 0 && <p className="help">{away === 1 ? "One more zone is" : `${away} more zones are`} with {away === 1 ? "its" : "their"} video wall: <a href="#walls">Video Walls</a>.</p>}
           {rest.length > 0 && <Controls device={device} profile={profile} controls={rest} />}
         </>
       )}

@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
-import { api, type Control, type UiDevice, type UiProfile } from "../api.ts";
+import { type Control, type UiDevice, type UiProfile } from "../api.ts";
 import { Controls } from "../components/Controls.tsx";
 import { CanvasMap } from "../components/CanvasMap.tsx";
-import { canDraw, streamLabel, wallShown, type MosaicGroup } from "../components/MosaicPanel.tsx";
-import { ZoneLevel, ZoneSource, speakersOf } from "../components/ZoneSound.tsx";
+import { canDraw, wallShown, type MosaicGroup } from "../components/MosaicPanel.tsx";
 import { useApp } from "../context.tsx";
 
 /** The wall picked in the sub-menu, kept in the address ("#walls/centre") so a reload or a bookmark comes back to it. */
@@ -50,63 +49,7 @@ export function Walls() {
   );
 }
 
-interface SoundSource { select: string; param: string; outputParam: string; outputsFrom: string; state: string; optionsFrom: string }
-const soundOf = (profile: UiProfile) => profile.capabilities.soundSource as SoundSource | undefined;
-
-/**
- * Which stream's sound a canvas sends out, chosen in the wall's own frame. Only the choice:
- * how loud it is belongs to the Audio page.
- */
-function CanvasSound({ device, profile }: { device: UiDevice; profile: UiProfile }) {
-  const { ui, state, act } = useApp();
-  // With speakers of its own, the wall gets their whole sound here: where from, which TV, how loud.
-  const speakers = speakersOf(ui, device, state.devices);
-  if (speakers.length) {
-    return (
-      <div className="cards zones wall-sound">
-        {speakers.map((z) => (
-          <section className="card zone" key={`${z.device.id}|${z.id}`}>
-            <h3>Sound: {z.name}</h3>
-            <ZoneSource zones={[z]} toast={z.name} wall={device} />
-            <ZoneLevel zone={z} />
-          </section>
-        ))}
-      </div>
-    );
-  }
-  const cap = soundOf(profile);
-  const st = state.devices[device.id]?.state ?? {};
-  const outputs = cap && Array.isArray(st[cap.outputsFrom]) ? (st[cap.outputsFrom] as { id: string; name?: string }[]) : [];
-  if (!cap || !outputs.length || device.settings.noSound) return null;
-  const all = Array.isArray(st[cap.optionsFrom]) ? (st[cap.optionsFrom] as string[]) : [];
-  const offered = device.streams ? all.filter((n) => device.streams!.includes(n)) : all;
-  return (
-    <div className="canvas-sound">
-      {outputs.map((o) => {
-        const playing = st[cap.state.replace("*", o.id)] as string | undefined;
-        // What plays now stays in the list even if it isn't one of the ticked streams, so it shows as chosen.
-        const streams = playing && !offered.includes(playing) ? [...offered, playing] : offered;
-        const problem = st[`audio.${o.id}.problem`] as string | undefined;
-        return (
-          <label className="field" key={o.id}>
-            <span>{outputs.length > 1 ? `Sound: ${o.name ?? o.id}` : "Sound"}</span>
-            <select
-              value={playing ?? ""}
-              onChange={(e) => {
-                const n = e.target.value;
-                if (n !== "") void act(() => api.command(device.id, cap.select, { [cap.outputParam]: o.id, [cap.param]: n }), `Sound: ${streamLabel(n).short}`);
-              }}
-            >
-              {!playing && <option value="">—</option>}
-              {streams.map((n) => <option key={n} value={n}>{streamLabel(n).short}</option>)}
-            </select>
-            {problem && <span className="err">{problem}</span>}
-          </label>
-        );
-      })}
-    </div>
-  );
-}
+const soundOf = (profile: UiProfile) => profile.capabilities.soundSource as { outputsFrom: string } | undefined;
 
 /** Whether a canvas's background can be chosen from tiles: the engine reports it and the device type has the command. */
 const hasBackdrop = (profile: UiProfile, st: Record<string, unknown> | undefined) => !!profile.commands.background_stream && st?.["background.signal"] !== undefined;
@@ -120,7 +63,7 @@ function mosaicParts(device: UiDevice, profile: UiProfile, skip: Set<string>, li
   const plain = unlinked.filter((g) => !canDraw(profile, g as MosaicGroup));
   // The drawn panel has the background in it (`backdrop`: also on a canvas with no walls, as tiles to
   // tap), so the plain background card (a group with no repeat) is left out.
-  // Its sound outputs get the one "Sound" choice (CanvasSound) in place of their plain controls.
+  // Its sound outputs aren't listed here: sound is all on the Audio page.
   const sound = soundOf(profile);
   const others: Control[] = profile.controls.filter((c) => c !== groupControl && !(sound && c.repeat === `state.${sound.outputsFrom}`) && (c.type === "presets" || (c.type === "group" && ((!drawn.length && !backdrop) || !!c.repeat))));
   return { groupControl, drawn, plain, others, unlinked: unlinked.length > 0, any: unlinked.length > 0 || others.length > 0 || backdrop };
@@ -144,7 +87,6 @@ function MosaicSection({ device, profile, skip }: { device: UiDevice; profile: U
           ))}
       </div>
       <Controls device={device} profile={profile} controls={others} />
-      <CanvasSound device={device} profile={profile} />
     </div>
   );
 }

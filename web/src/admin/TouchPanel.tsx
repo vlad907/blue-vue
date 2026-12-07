@@ -135,8 +135,8 @@ export function TouchPanel() {
             })()}
             {zones.length > 0 && (
               <div className="source-group">
-                <div className="muted">Speakers of this wall</div>
-                <p className="help">Tick the audio zones that play this wall's sound. Staff then set their source and volume with the wall on Video Walls, and they leave the Audio page.</p>
+                <div className="muted">Zones that take their TV sound from this canvas</div>
+                <p className="help">Tick the audio zones that should hear TV sound through this canvas's sound output, because its delay is set for the screens they sit by. On the Audio page those zones get one button per TV (the streams ticked for this canvas on Wall sources) next to Music: one tap plays that TV through this output and moves the zone to it. Zones ticked nowhere can pick any input.</p>
                 <div className="source-ticks">
                   {zones.map((z) => {
                     const other = canvases.find((x) => x.id !== c.id && isSpeaker(x, z));

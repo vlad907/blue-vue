@@ -6,9 +6,10 @@ import { streamLabel } from "./MosaicPanel.tsx";
 
 // The sound of one zone (a set of speakers) in words staff use: where its sound
 // comes from, as buttons ("Inside bar TV", "Music"), and how loud. A source
-// that carries a video wall's sound is named after that wall. Used on the Audio
-// page, and on a video wall for the zones that are its speakers, where the
-// wall's own TV sound also offers which stream is heard.
+// that carries a video wall's sound is named after that wall. A zone tied to a
+// wall gets one button per TV that wall can play: a tap sends that TV's sound
+// through the wall's own output (its delay matches the zone's screens) and
+// moves the zone to it.
 
 export interface Zone { device: UiDevice; profile: UiProfile; control: Control; item: unknown; id: string; name: string; select?: Control }
 interface SoundSource { select: string; param: string; outputParam: string; outputsFrom: string; state: string; optionsFrom: string }
@@ -35,7 +36,7 @@ export function zonesOf(ui: Ui, device: UiDevice, state: Record<string, unknown>
   });
 }
 
-/** Whether a zone is the speakers of a video wall (set in the admin), and so shown with that wall. */
+/** Whether a zone is tied to a video wall (set in the admin): its TV sound comes from that wall's sound output. */
 export const isSpeaker = (canvas: UiDevice, zone: Zone) => (canvas.speakers ?? []).some((s) => s.device === zone.device.id && String(s.zone) === zone.id);
 
 /** The zones that are a canvas's speakers. */
@@ -84,8 +85,11 @@ export function ZoneSource({ zones, toast, wall }: { zones: Zone[]; toast: strin
     const own = !!wall && wired?.canvas.id === wall.id;
     return { value: o.value, wired, own, label: own ? "TV sound" : wired ? tvName(wired.canvas) : o.label, hint: wired?.playing ? streamLabel(wired.playing).short : "" };
   });
-  // This wall's own sound first, then the other walls', then the rest (music).
-  const ordered = [...sources.filter((s) => s.own), ...sources.filter((s) => !s.own && s.wired), ...sources.filter((s) => !s.wired)];
+  // A zone tied to a wall hears TV sound through that wall's output only (its delay matches the
+  // zone's screens), so the other walls' outputs aren't offered. Its own comes first, then the
+  // rest (music). A zone with no wall can take any of them.
+  const hasOwn = sources.some((s) => s.own);
+  const ordered = [...sources.filter((s) => s.own), ...sources.filter((s) => !s.own && s.wired && !hasOwn), ...sources.filter((s) => !s.wired)];
 
   const list = zones.map((z) => {
     const ctx = { ...base, item: z.item };
@@ -94,42 +98,46 @@ export function ZoneSource({ zones, toast, wall }: { zones: Zone[]; toast: strin
   const same = list.every((z) => z.value !== undefined && String(z.value) === String(list[0].value));
   const current = same ? sources.find((s) => String(s.value) === String(list[0].value)) : undefined;
 
-  const choose = (s: (typeof sources)[number]) =>
-    act(async () => {
-      const results = await Promise.allSettled(list.map((z) => api.command(device.id, c.command!, { ...z.params, [c.param!]: coerce(s.value) })));
-      const failed = results.flatMap((r, i) => (r.status === "rejected" ? [`${list[i].name}: ${(r.reason as Error).message}`] : []));
+  // One tap does the lot: every zone moves to the source, and for a TV of the zone's own wall the
+  // wall's sound output is told to play that TV.
+  const choose = (s: (typeof sources)[number], stream?: string) => {
+    const w = s.wired;
+    const label = stream ? streamLabel(stream).short : s.label;
+    return act(async () => {
+      const jobs = list.map((z) => ({ name: z.name, run: api.command(device.id, c.command!, { ...z.params, [c.param!]: coerce(s.value) }) }));
+      if (stream && w?.cap && w.out !== undefined) jobs.push({ name: label, run: api.command(w.canvas.id, w.cap.select, { [w.cap.outputParam]: w.out, [w.cap.param]: stream }) });
+      const results = await Promise.allSettled(jobs.map((j) => j.run));
+      const failed = results.flatMap((r, i) => (r.status === "rejected" ? [`${jobs[i].name}: ${(r.reason as Error).message}`] : []));
       if (failed.length) throw new Error(failed.join("; "));
-    }, `${toast}: ${s.label}`);
-  const own = current?.own ? current.wired : undefined;
+    }, `${toast}: ${label}`);
+  };
 
   return (
     <div className="zone-source">
       <h4>Sound from</h4>
       <div className="tiles">
-        {ordered.map((s) => (
-          <button key={String(s.value)} className={`tile${current === s ? " active" : ""}`} aria-pressed={current === s} onClick={() => choose(s)}>
-            {s.label}
-            {s.hint && <small>{s.own ? `now: ${s.hint}` : `playing ${s.hint}`}</small>}
-          </button>
-        ))}
+        {ordered.flatMap((s) => {
+          const w = s.wired;
+          // The zone's own wall: one button per TV it can play, in place of a "TV sound" button and a second choice.
+          if (s.own && w?.cap && w.out !== undefined && w.streams.length) {
+            return w.streams.map((n) => {
+              const on = current === s && w.playing === n;
+              return (
+                <button key={`${s.value}|${n}`} className={`tile${on ? " active" : ""}`} aria-pressed={on} onClick={() => choose(s, n)}>
+                  {streamLabel(n).short}
+                </button>
+              );
+            });
+          }
+          return [(
+            <button key={String(s.value)} className={`tile${current === s ? " active" : ""}`} aria-pressed={current === s} onClick={() => choose(s)}>
+              {s.label}
+              {s.hint && <small>{s.own ? `now: ${s.hint}` : `playing ${s.hint}`}</small>}
+            </button>
+          )];
+        })}
       </div>
       {!same && list.length > 1 && list.some((z) => z.value !== undefined) && <p className="help">These zones are on different sources. Tap one to put them all on it.</p>}
-      {/* Listening to the wall's own sound: which of its streams is heard. */}
-      {own?.cap && own.out !== undefined && own.streams.length > 0 && (
-        <label className="field">
-          <span>Which TV is heard</span>
-          <select
-            value={own.playing ?? ""}
-            onChange={(e) => {
-              const n = e.target.value;
-              if (n !== "") void act(() => api.command(own.canvas.id, own.cap!.select, { [own.cap!.outputParam]: own.out, [own.cap!.param]: n }), `${toast}: ${streamLabel(n).short}`);
-            }}
-          >
-            {!own.playing && <option value="">—</option>}
-            {own.streams.map((n) => <option key={n} value={n}>{streamLabel(n).short}</option>)}
-          </select>
-        </label>
-      )}
     </div>
   );
 }
