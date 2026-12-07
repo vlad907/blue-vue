@@ -1,6 +1,9 @@
+import { execFile } from "node:child_process";
 import { createHash, X509Certificate } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { connect, type TLSSocket } from "node:tls";
+import { promisify } from "node:util";
+import { learnedMac, rememberMac } from "../adb/macs.ts";
 import { WolConnection } from "../others.ts";
 import { Connection, type ConnectionSettings, type RenderedPayload, type TransportConfig, requireSetting } from "../types.ts";
 import { loadIdentity, publicKeyOf, rsaNumbers } from "./cert.ts";
@@ -12,6 +15,8 @@ import { Deframer, type Fields, decode, encode, frame, msg, num, str } from "./p
 // presses over TLS with the paired client certificate and reports power,
 // the current app and volume. Field numbers follow the protocol's .proto
 // files (polo.proto for pairing, remotemessage.proto for control).
+
+const execFileAsync = promisify(execFile);
 
 export const REMOTE_PORT = 6466;
 export const PAIRING_PORT = 6467;
@@ -35,6 +40,8 @@ export class AndroidTvConnection extends Connection {
   mac?: string;
   /** What the TV last said about its power; undefined until it reports. */
   power: boolean | undefined;
+  /** How long a POWER press is given to show in the TV's report before it is pressed again. */
+  pressWaitMs = 7000;
   private socket?: TLSSocket;
   private stopped = true;
   private backoffMs = 2000;
@@ -67,10 +74,32 @@ export class AndroidTvConnection extends Connection {
   }
 
   private reconnectNow() {
+    // An attempt already under way is left to finish: cutting it off every time "on" is retried
+    // would mean a slow TV never gets through its handshake.
+    if (this.socket && !this.socket.destroyed && !this.online) return;
     clearTimeout(this.timer);
     this.backoffMs = 2000;
     this.socket?.destroy();
     if (!this.socket || this.socket.destroyed) this.connect();
+  }
+
+  /**
+   * Reads the TV's MAC from this machine's ARP table while the TV is reachable and keeps it, so
+   * wake-on-LAN works later without anyone typing the MAC in. Only on the same network.
+   */
+  private async learnMac() {
+    if (this.mac || learnedMac(this.host)) return;
+    try {
+      const { stdout } = await execFileAsync("arp", process.platform === "linux" ? ["-n", this.host] : ["-a", this.host], { timeout: 4000 });
+      const m = /\b([0-9a-f]{1,2}(?:[:-][0-9a-f]{1,2}){5})\b/i.exec(stdout);
+      const mac = m?.[1].split(/[:-]/).map((x) => x.padStart(2, "0")).join(":").toLowerCase();
+      if (mac && mac !== "ff:ff:ff:ff:ff:ff" && mac !== "00:00:00:00:00:00") {
+        rememberMac(this.host, mac);
+        this.log("info", `learned MAC ${mac} for wake-on-LAN`);
+      }
+    } catch {
+      // Not fatal: another network, or no arp tool. The next connection tries again.
+    }
   }
 
   private connect() {
@@ -134,6 +163,7 @@ export class AndroidTvConnection extends Connection {
       this.backoffMs = 2000;
       this.log("info", "remote session ready");
       this.setOnline(true);
+      void this.learnMac();
       return;
     }
     const ping = msg(m, 8);
@@ -214,26 +244,41 @@ export class AndroidTvConnection extends Connection {
    */
   private async setPower(on: boolean): Promise<{ power?: boolean; result: string }> {
     const want = on ? "on" : "off";
-    if (!this.online && on && this.mac) {
-      await wakeOnLan(this.mac);
-      this.log("tx", `wake-on-LAN to ${this.mac}`);
-      await this.waitFor(() => this.online, 20_000);
+    if (!this.online) {
+      // A TV in standby drops the session, and the retry timer may be up to 30 s away: connect now.
+      const mac = on ? this.wakeMac() : undefined;
+      if (mac) {
+        await wakeOnLan(mac).then(() => this.log("tx", `wake-on-LAN to ${mac}`), (err) => this.log("error", `wake-on-LAN to ${mac} failed: ${(err as Error).message}`));
+      }
+      this.reconnectNow();
+      await this.waitFor(() => this.online, mac ? 20_000 : 8000);
     }
     this.requireSession();
-    await this.waitFor(() => this.power !== undefined, 3000);
+    await this.waitFor(() => this.power !== undefined, 5000);
     if (this.power === undefined) throw new Error("The TV hasn't reported whether it's on, so POWER (a toggle) wasn't sent");
     if (this.power === on) {
       this.log("info", `already ${want}; nothing sent`);
       return { power: this.power, result: `already ${want}` };
     }
-    this.sendKey(keyCode("POWER"));
-    await this.waitFor(() => this.power === on, 8000);
-    if (this.power === on) {
-      this.log("info", `TV reports ${want}`);
-      return { power: on, result: `${want}, reported by the TV` };
+    // A TV that is waking up can miss a key press. It is pressed again only while the TV still
+    // reports the old state, so a late report can't make the second press undo the first.
+    for (let press = 1; press <= 2; press++) {
+      this.sendKey(keyCode("POWER"));
+      await this.waitFor(() => this.power === on, this.pressWaitMs);
+      if (this.power === on) {
+        this.log("info", `TV reports ${want}`);
+        return { power: on, result: `${want}, reported by the TV` };
+      }
+      if (!this.online) break;
+      this.log("error", `sent POWER but the TV hasn't reported ${want}${press < 2 ? "; pressing again" : ""}`);
     }
-    this.log("error", `sent POWER but the TV hasn't reported ${want}`);
-    return { power: this.power, result: `sent POWER; TV hasn't reported ${want}` };
+    // Not a success: whoever asked should know, and "on" is tried again.
+    throw new Error(`Sent POWER but the TV at ${this.host} hasn't reported ${want}`);
+  }
+
+  /** Where a magic packet goes: the MAC from the settings, else the one read while the TV was reachable. */
+  private wakeMac(): string | undefined {
+    return this.mac ?? learnedMac(this.host);
   }
 
   private waitFor(done: () => boolean, ms: number) {

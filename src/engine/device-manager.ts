@@ -213,13 +213,16 @@ export class DeviceManager {
     const rt = this.runtime(deviceId);
     this.stopWaking(deviceId);
     const t = this.timing;
+    // One try can take a while by itself (a TV that is reached but slow to wake), so the tries
+    // also end on the clock; after that the TV is tried in the background.
+    const until = Date.now() + t.powerOnTries * t.powerOnRetryMs * 2;
     for (let attempt = 1; ; attempt++) {
       try {
         await rt.execute(command, params);
         break;
       } catch (err) {
         if (err instanceof CommandError) throw err;
-        if (attempt < t.powerOnTries) {
+        if (attempt < t.powerOnTries && Date.now() < until) {
           await sleep(t.powerOnRetryMs);
           continue;
         }

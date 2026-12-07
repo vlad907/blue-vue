@@ -101,6 +101,33 @@ test("pairs with a TV, then controls it with discrete power", async () => {
   }
 });
 
+test("a TV that misses a POWER press gets it again, and one that never turns on is an error", async () => {
+  identityStore.dir = mkdtempSync(join(tmpdir(), "atv-"));
+  resetIdentity();
+  const tv = new FakeTv();
+  await tv.start();
+  await startPairing("127.0.0.1", tv.pairingPort);
+  await finishPairing("127.0.0.1", tv.code);
+  const conn = new AndroidTvConnection({ type: "androidtv" }, { host: "127.0.0.1", port: tv.remotePort });
+  conn.pressWaitMs = 300;
+  try {
+    conn.open();
+    await until(() => conn.online && conn.power !== undefined);
+    // Still waking: the first press is lost. The TV still says off, so it is pressed once more.
+    tv.deaf = 1;
+    assert.deepEqual(JSON.parse((await conn.send({ kind: "androidtv", power: "on" }))!), { power: true, result: "on, reported by the TV" });
+    assert.deepEqual(tv.keys, [26, 26]);
+    await conn.send({ kind: "androidtv", power: "off" });
+    // Never reacts: that is reported, not passed off as done, so "on" gets tried again later.
+    tv.deaf = 99;
+    await assert.rejects(conn.send({ kind: "androidtv", power: "on" }), /hasn't reported on/);
+    assert.equal(tv.power, false);
+  } finally {
+    conn.close();
+    tv.stop();
+  }
+});
+
 test("refuses to toggle when the TV never reported its power", async () => {
   identityStore.dir = mkdtempSync(join(tmpdir(), "atv-"));
   resetIdentity();

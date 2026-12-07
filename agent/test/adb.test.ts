@@ -77,7 +77,7 @@ test("a TV with debugging off or a turned-down prompt gives a clear error", asyn
   const tv = await new FakeFireTv().start();
   tv.allow = "no";
   try {
-    await assert.rejects(new AdbClient("127.0.0.1", tv.port).connect(), /turned down/);
+    await assert.rejects(new AdbClient("127.0.0.1", tv.port).connect(), /wasn't accepted on the TV/);
   } finally {
     tv.stop();
   }

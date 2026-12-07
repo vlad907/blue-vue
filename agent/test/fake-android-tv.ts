@@ -12,6 +12,8 @@ export class FakeTv {
   id = createIdentity("fake tv");
   paired = new Set<string>();
   power = false;
+  /** How many POWER presses this TV misses before one takes (a TV that is still waking up). */
+  deaf = 0;
   keys: number[] = [];
   links: string[] = [];
   pongs: number[] = [];
@@ -89,7 +91,8 @@ export class FakeTv {
         else if (msg(m, 10)) {
           const key = num(msg(m, 10), 1)!;
           this.keys.push(key);
-          if (key === 26) {
+          if (key === 26 && this.deaf > 0) this.deaf--;
+          else if (key === 26) {
             this.power = !this.power;
             send(40, encode([[1, this.power]]));
           }
