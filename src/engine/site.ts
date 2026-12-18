@@ -41,6 +41,8 @@ const DeviceSchema = z.object({
   touch: z
     .object({
       hidden: z.boolean().optional(),
+      // false: staff aren't offered the canvas's background (a display that never uses one).
+      background: z.boolean().optional(),
       walls: z.record(z.object({ hidden: z.boolean().optional(), splits: z.array(z.string().min(1)).optional() })).optional(),
     })
     .optional(),
@@ -70,7 +72,7 @@ export type SceneStep = z.infer<typeof SceneStep>;
 
 export const SiteSchema = z.object({
   version: z.literal(1).default(1),
-  name: z.string().default("Blue Vue"),
+  name: z.string().default("Bluvu"),
   // Menu items left off the touch panel (absent: all shown).
   hiddenTabs: z.array(z.enum(TABS)).optional(),
   rooms: z.array(z.object({ id: Id, name: z.string() })).default([]),

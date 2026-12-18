@@ -211,7 +211,7 @@ export class AdbConnection extends Connection {
     const mac = this.wakeMac();
     if (!this.online && mac && p.args.includes("KEYCODE_WAKEUP")) {
       try {
-        await new WolConnection({ type: "wol" }, { mac }).send({ kind: "wol" });
+        await new WolConnection({ type: "wol" }, { mac, host: this.host }).send({ kind: "wol" });
         this.log("tx", `wake-on-LAN to ${mac}`);
       } catch (err) {
         this.log("error", `wake-on-LAN to ${mac} failed: ${(err as Error).message}`);
@@ -241,12 +241,15 @@ export class AdbConnection extends Connection {
 /** Wake-on-LAN magic packet to the device's MAC address. */
 export class WolConnection extends Connection {
   mac: Buffer;
+  /** The device's own address, when known: the packet also goes there and to that network's broadcast. */
+  host?: string;
 
   constructor(_cfg: TransportConfig, settings: ConnectionSettings) {
     super();
     const hex = String(requireSetting(settings.mac, "mac")).replace(/[^0-9a-f]/gi, "");
     if (hex.length !== 12) throw new Error(`Invalid MAC address "${settings.mac}"`);
     this.mac = Buffer.from(hex, "hex");
+    this.host = typeof settings.host === "string" && /^\d+\.\d+\.\d+\.\d+$/.test(settings.host) ? settings.host : undefined;
   }
 
   open() {
@@ -261,7 +264,10 @@ export class WolConnection extends Connection {
     const packet = Buffer.concat([Buffer.alloc(6, 0xff), ...Array(16).fill(this.mac)]);
     // 255.255.255.255 leaves through one network card only, so also send to
     // each card's own network (e.g. 192.168.1.255) to reach TVs on any of them.
-    const targets = ["255.255.255.255", ...broadcastAddresses()];
+    // A TV on another network than this machine's cards (behind a router) hears none of those:
+    // its own address and its network's broadcast are tried as well, which some routers pass on.
+    const own = this.host ? [this.host, this.host.replace(/\.\d+$/, ".255")] : [];
+    const targets = [...new Set(["255.255.255.255", ...broadcastAddresses(), ...own])];
     const sock = createSocket("udp4");
     await new Promise<void>((resolve) => sock.bind(() => resolve()));
     sock.setBroadcast(true);

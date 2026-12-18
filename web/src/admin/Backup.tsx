@@ -164,7 +164,7 @@ function SoftwareUpdate() {
           window.setTimeout(() => location.reload(), 1500);
         } else if (Date.now() - updating.since > 6 * 60_000) {
           setUpdating(undefined);
-          setMessage({ text: "The server is still on the old version after six minutes. On the server, look at logs\\update.log in Blue Vue's data folder.", bad: true });
+          setMessage({ text: "The server is still on the old version after six minutes. On the server, look at logs\\update.log in Bluvu's data folder.", bad: true });
         }
       } catch (err) {
         // 401 after the restart means the new server is up and wants a fresh sign-in.
@@ -176,7 +176,7 @@ function SoftwareUpdate() {
 
   if (!info) return null;
   const start = () => {
-    if (!confirm("Update Blue Vue now? The server restarts, so the touch panels stop answering for about a minute.")) return;
+    if (!confirm("Update Bluvu now? The server restarts, so the touch panels stop answering for about a minute.")) return;
     setMessage(undefined);
     adminApi.startUpdate().then(
       (now) => {
@@ -201,7 +201,7 @@ function SoftwareUpdate() {
       </p>
       {info.checkError && info.current && <p className="err">Couldn't check for updates: {info.checkError}</p>}
       {info.cannot && <p className="help">{info.cannot}</p>}
-      {!info.cannot && !info.checkError && !info.available && !updating && <p className="help">Blue Vue is up to date.</p>}
+      {!info.cannot && !info.checkError && !info.available && !updating && <p className="help">Bluvu is up to date.</p>}
       {!info.cannot && info.available && !updating && (
         <p className="help">A newer version is ready ({Math.round((info.latest?.size ?? 0) / 1e6)} MB). Devices, scenes and the admin password are kept.</p>
       )}
@@ -216,7 +216,7 @@ function SoftwareUpdate() {
 }
 
 /**
- * Which of the PC's network cards Blue Vue answers on: every network, or only
+ * Which of the PC's network cards Bluvu answers on: every network, or only
  * some (e.g. the AV network, not the office one). Applies right away.
  */
 function NetworkCards() {
@@ -245,7 +245,7 @@ function NetworkCards() {
     setSaving(true);
     try {
       await adminApi.setNetwork(chosen, force);
-      notice(all ? "Blue Vue now answers on every network" : `Blue Vue now answers only on ${chosen.join(", ")}`);
+      notice(all ? "Bluvu now answers on every network" : `Bluvu now answers only on ${chosen.join(", ")}`);
       await load();
     } catch (err) {
       if (err instanceof ApiError && err.status === 409 && !force && confirm(err.message)) return save(true);
@@ -259,8 +259,8 @@ function NetworkCards() {
     <section className="card">
       <h3>Network cards</h3>
       <p className="help">
-        Choose which of this PC's networks panels, laptops and wall PCs reach Blue Vue on (port {info.status.port}). Devices are
-        still controlled on whichever network they're on. The PC itself can always open Blue Vue at http://localhost:{info.status.port}.
+        Choose which of this PC's networks panels, laptops and wall PCs reach Bluvu on (port {info.status.port}). Devices are
+        still controlled on whichever network they're on. The PC itself can always open Bluvu at http://localhost:{info.status.port}.
       </p>
       <label className="acheck">
         <input type="radio" checked={all} onChange={() => setChosen([])} />

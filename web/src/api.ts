@@ -65,6 +65,7 @@ export const soundLinks = (d: { sound?: SoundLink | SoundLink[] }): SoundLink[] 
 /** What the admin lets staff see of a mosaic canvas: the canvas itself, each wall, and each wall's splits. */
 export interface Touch {
   hidden?: boolean;
+  background?: boolean; // false: the background isn't offered on this canvas
   walls?: Record<string, { hidden?: boolean; splits?: string[] }>;
 }
 

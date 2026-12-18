@@ -248,7 +248,7 @@ export class AndroidTvConnection extends Connection {
       // A TV in standby drops the session, and the retry timer may be up to 30 s away: connect now.
       const mac = on ? this.wakeMac() : undefined;
       if (mac) {
-        await wakeOnLan(mac).then(() => this.log("tx", `wake-on-LAN to ${mac}`), (err) => this.log("error", `wake-on-LAN to ${mac} failed: ${(err as Error).message}`));
+        await wakeOnLan(mac, this.host).then(() => this.log("tx", `wake-on-LAN to ${mac}`), (err) => this.log("error", `wake-on-LAN to ${mac} failed: ${(err as Error).message}`));
       }
       this.reconnectNow();
       await this.waitFor(() => this.online, mac ? 20_000 : 8000);
@@ -304,8 +304,8 @@ export class AndroidTvConnection extends Connection {
   }
 }
 
-async function wakeOnLan(mac: string) {
-  await new WolConnection({ type: "wol" }, { mac }).send({ kind: "wol" });
+async function wakeOnLan(mac: string, host?: string) {
+  await new WolConnection({ type: "wol" }, { mac, host }).send({ kind: "wol" });
 }
 
 // --- Pairing ----------------------------------------------------------------

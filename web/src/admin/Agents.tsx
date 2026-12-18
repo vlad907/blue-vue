@@ -28,7 +28,7 @@ export function Agents() {
     <div className="narrow">
       <h2>Wall PCs</h2>
       <p className="help">
-        Each video wall PC runs the Blue Vue agent, which connects out to this server. Devices set to be "reached from" a wall PC are controlled through it.
+        Each video wall PC runs the Bluvu agent, which connects out to this server. Devices set to be "reached from" a wall PC are controlled through it.
       </p>
 
       {pending.length > 0 && (

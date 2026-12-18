@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import type { UiDevice } from "../api.ts";
 import { Controls } from "../components/Controls.tsx";
 import { useApp } from "../context.tsx";
+import { go, readRoute } from "../routes.ts";
+import { useScope } from "../scope.ts";
 
 // A remote for one device at a time: its controls, and beside them a live
 // picture of what it's showing (the NDI stream linked to it in the admin).
@@ -10,8 +12,12 @@ const LAST = "bluevue.remote";
 
 export function Remote() {
   const { ui, state } = useApp();
+  const scope = useScope();
   // The boxes staff drive by remote: cable boxes (tuners) and streaming boxes such as Apple TV (players). TVs aren't here.
-  const devices = ui.devices.filter((d) => ["tuner", "player"].includes(ui.profiles[d.profile]?.category ?? ""));
+  const every = ui.devices.filter((d) => ["tuner", "player"].includes(ui.profiles[d.profile]?.category ?? ""));
+  // "#remote/box1" opens that box's remote, wherever it is; otherwise the room's own, last used first.
+  const asked = every.find((d) => d.id === readRoute().rest);
+  const devices = scope.remotes.length ? scope.remotes : every;
   const [chosen, setChosen] = useState(() => {
     try {
       return localStorage.getItem(LAST) ?? "";
@@ -19,47 +25,65 @@ export function Remote() {
       return "";
     }
   });
-  const device = devices.find((d) => d.id === chosen) ?? devices[0];
+  const [pad, setPad] = useState(false);
+  const device = asked ?? devices.find((d) => d.id === chosen) ?? devices[0];
   const pick = (id: string) => {
     setChosen(id);
+    setPad(false);
     try {
       localStorage.setItem(LAST, id);
     } catch {
       // Private windows can refuse storage; the choice then lasts until the page reloads.
     }
+    go("remote", id);
   };
 
   if (!device) return <p className="empty">No Apple TVs or cable boxes yet. Add them in the admin.</p>;
   const profile = ui.profiles[device.profile];
   const view = state.devices[device.id];
   const roomName = (d: UiDevice) => ui.rooms.find((r) => r.id === d.room)?.name;
+  const list = asked && !devices.includes(asked) ? [asked, ...devices] : devices;
+  // The number pad is one tap away, so the arrows and the keys around them get the screen.
+  const numbers = (profile?.controls ?? []).filter((c) => c.type === "keypad");
+  const keys = (profile?.controls ?? []).filter((c) => c.type !== "keypad");
 
   return (
-    <>
-      {devices.length > 1 && (
-        <div className="seg remote-pick">
-          {devices.map((d) => (
-            <button key={d.id} className={d.id === device.id ? "active" : ""} onClick={() => pick(d.id)}>
-              {d.name}
-            </button>
-          ))}
+    <div className="remote-full">
+      <header className="remote-head">
+        <div className="remote-title">
+          <h2>{device.name}</h2>
+          <span className="muted">{[profile?.name, roomName(device)].filter(Boolean).join(" · ")}</span>
+          <span className={`pill ${view?.online ? "ok" : "warn"}`}>{view?.problem ?? (view?.online ? "online" : "offline")}</span>
         </div>
-      )}
-      <div className="remote">
-        <div className="remote-screen">
-          {device.preview ? <Preview key={device.id} url={`/api/v2/devices/${device.id}/preview.jpg`} /> : <div className="preview empty-preview">No picture linked to this device. Link its NDI stream in the admin (Devices → Edit).</div>}
-          <div className="remote-title">
-            <h2>{device.name}</h2>
-            <span className="muted">{[profile?.name, roomName(device)].filter(Boolean).join(" · ")}</span>
-            <span className={`pill ${view?.online ? "ok" : "warn"}`}>{view?.problem ?? (view?.online ? "online" : "offline")}</span>
+        {list.length > 1 && (
+          <div className="seg remote-pick">
+            {list.map((d) => (
+              <button key={d.id} className={d.id === device.id ? "active" : ""} onClick={() => pick(d.id)}>
+                {d.name}
+              </button>
+            ))}
           </div>
-          {!view?.online && view?.error && <p className="err">{view.error}</p>}
-        </div>
+        )}
+      </header>
+      {!view?.online && view?.error && <p className="err">{view.error}</p>}
+      <div className={`remote${device.preview ? "" : " no-picture"}`}>
+        {/* The picture of what the box shows, when one is linked. Without one the remote takes the middle. */}
+        {device.preview && (
+          <div className="remote-screen">
+            <Preview key={device.id} url={`/api/v2/devices/${device.id}/preview.jpg`} />
+          </div>
+        )}
         <div className="remote-keys">
-          {profile && !view?.problem && <Controls device={device} profile={profile} controls={profile.controls} />}
+          {numbers.length > 0 && (
+            <div className="seg remote-mode">
+              <button className={pad ? "" : "active"} onClick={() => setPad(false)}>Remote</button>
+              <button className={pad ? "active" : ""} onClick={() => setPad(true)}>Numbers</button>
+            </div>
+          )}
+          {profile && !view?.problem && <Controls device={device} profile={profile} controls={pad ? numbers : keys} />}
         </div>
       </div>
-    </>
+    </div>
   );
 }
 

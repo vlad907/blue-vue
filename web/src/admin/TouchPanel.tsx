@@ -18,7 +18,7 @@ function tidy(t: Touch): Touch | undefined {
       .map(([id, w]) => [id, { ...(w.hidden ? { hidden: true } : {}), ...(w.splits ? { splits: w.splits } : {}) }] as const)
       .filter(([, w]) => Object.keys(w).length),
   );
-  const out: Touch = { ...(t.hidden ? { hidden: true } : {}), ...(Object.keys(walls).length ? { walls } : {}) };
+  const out: Touch = { ...(t.hidden ? { hidden: true } : {}), ...(t.background === false ? { background: false } : {}), ...(Object.keys(walls).length ? { walls } : {}) };
   return Object.keys(out).length ? out : undefined;
 }
 
@@ -117,6 +117,12 @@ export function TouchPanel() {
             <div className="row-tight">
               <Check value={shown} label="Show this canvas on the touch panel" onChange={(on) => change(c.id, (t) => { t.hidden = !on; })} />
             </div>
+            {shown && (
+              <div className="row-tight">
+                <Check value={c.touch?.background !== false} label="Offer a background on this canvas" onChange={(on) => change(c.id, (t) => { t.background = on ? undefined : false; })} />
+                <span className="muted">A video or stream under every wall, which shows wherever a wall has nothing of its own. Untick for displays that don't use one.</span>
+              </div>
+            )}
             {inputs.length > 0 && (() => {
               const reported = live?.devices[c.id]?.state.audioOutputs;
               const outs: { id: string; name?: string }[] = Array.isArray(reported) ? (reported as { id: string; name?: string }[]) : [];

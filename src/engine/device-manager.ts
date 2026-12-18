@@ -40,7 +40,7 @@ export class DeviceManager {
   private site?: Site;
   private factory: ConnectionFactory;
   private timing: PowerOnTiming;
-  /** The input each TV was last switched to through Blue Vue, kept across restarts. */
+  /** The input each TV was last switched to through Bluvu, kept across restarts. */
   private lastInputs: Record<string, { input: string; at: string }> = {};
   /** TVs that didn't answer "on" and are still being tried in the background. */
   private waking = new Map<string, NodeJS.Timeout>();
@@ -154,7 +154,7 @@ export class DeviceManager {
     if (src?.select === command && input !== undefined && input !== "") this.rememberInput(deviceId, String(input));
   }
 
-  /** The input a TV was last switched to through Blue Vue, and when. */
+  /** The input a TV was last switched to through Bluvu, and when. */
   lastInput(deviceId: string): { input: string; at: string } | undefined {
     return this.lastInputs[deviceId];
   }
@@ -229,7 +229,7 @@ export class DeviceManager {
         if (t.powerOnKeepMs <= 0) throw err;
         this.keepWaking(deviceId, command, params);
         const minutes = Math.round(t.powerOnKeepMs / 60_000);
-        throw new Error(`${rt.device.name} isn't answering (a TV that's off can leave the network for a while). Blue Vue keeps trying for ${minutes >= 1 ? `${minutes} minutes` : "a while"} and turns it on when it answers. ${err instanceof Error ? err.message : err}`);
+        throw new Error(`${rt.device.name} isn't answering (a TV that's off can leave the network for a while). Bluvu keeps trying for ${minutes >= 1 ? `${minutes} minutes` : "a while"} and turns it on when it answers. ${err instanceof Error ? err.message : err}`);
       }
     }
     await this.selectPowerOnInput(deviceId);

@@ -69,7 +69,7 @@ function SignIn({ setup, onDone }: { setup: boolean; onDone: () => void }) {
   };
   return (
     <form className="signin card" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
-      <h2>{setup ? "Set the admin password" : "Blue Vue admin"}</h2>
+      <h2>{setup ? "Set the admin password" : "Bluvu Control admin"}</h2>
       {setup && <p className="help">This is the first visit. Choose the password for changing devices, walls and scenes. At least 8 characters.</p>}
       <input type="password" autoFocus placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} />
       {setup && <input type="password" placeholder="Same password again" value={confirm} onChange={(e) => setConfirm(e.target.value)} />}

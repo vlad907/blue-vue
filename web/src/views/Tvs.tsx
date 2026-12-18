@@ -1,5 +1,7 @@
 import { api, type UiDevice, type UiProfile } from "../api.ts";
+import { ActionButton } from "../components/Motion.tsx";
 import { useApp } from "../context.tsx";
+import { useScope } from "../scope.ts";
 import { isOn } from "../template.ts";
 
 // Turning the TVs on and off, a wall at a time: every wall set up in the admin
@@ -14,22 +16,30 @@ export function tvWalls(ui: ReturnType<typeof useApp>["ui"]) {
 }
 
 export function Tvs() {
-  const { ui, act } = useApp();
-  const walls = tvWalls(ui);
+  const { act } = useApp();
+  const scope = useScope();
+  const walls = scope.walls;
+  // A room's switch works on its own walls; the venue's is the one that also blacks out every wall PC.
+  const every = (action: "on" | "off") =>
+    act(async () => {
+      if (!scope.room) return api.allWalls(action);
+      const failed = (await Promise.allSettled(walls.map((w) => api.groupCapability(w.id, "power", action)))).flatMap((r, i) => (r.status === "rejected" ? [`${walls[i].name}: ${(r.reason as Error).message}`] : []));
+      if (failed.length) throw new Error(failed.join("; "));
+    }, `${scope.room ? scope.name : "All TVs"} ${action}`);
   return (
     <>
       <div className="toolbar">
-        <h2>Every TV</h2>
+        <h2>{scope.room ? `Every TV in ${scope.name}` : "Every TV"}</h2>
         <div className="power">
-          <button className="btn on" onClick={() => act(() => api.allWalls("on"), "All TVs on")}>All on</button>
-          <button className="btn off" onClick={() => act(() => api.allWalls("off"), "All TVs off")}>All off</button>
+          <ActionButton className="btn on" onAct={() => every("on")}>All on</ActionButton>
+          <ActionButton className="btn off" hold onAct={() => every("off")}>All off</ActionButton>
           {/* No "all TVs to one input" here on purpose: walls use different inputs, and each TV returns to its own when turned on. */}
         </div>
       </div>
       <div className="cards walls">
         {walls.map((w) => <WallCard key={w.id} wall={w} />)}
       </div>
-      {!walls.length && <p className="empty">No walls yet. Group TVs into a wall in the admin.</p>}
+      {!walls.length && <p className="empty">{scope.room ? `${scope.name} has no TV walls.` : "No walls yet. Group TVs into a wall in the admin."}</p>}
     </>
   );
 }
@@ -89,8 +99,8 @@ function WallCard({ wall: w }: { wall: Wall }) {
         })}
       </div>
       <div className="power">
-        <button className="btn on" onClick={() => act(() => api.groupCapability(w.id, "power", "on"), `${w.name} on`)}>All on</button>
-        <button className="btn off" onClick={() => act(() => api.groupCapability(w.id, "power", "off"), `${w.name} off`)}>All off</button>
+        <ActionButton className="btn on" onAct={() => act(() => api.groupCapability(w.id, "power", "on"), `${w.name} on`)}>All on</ActionButton>
+        <ActionButton className="btn off" hold onAct={() => act(() => api.groupCapability(w.id, "power", "off"), `${w.name} off`)}>All off</ActionButton>
       </div>
       {inputs.length > 0 && (
         <div>

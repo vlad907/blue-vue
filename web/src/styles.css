@@ -366,3 +366,337 @@ button.small { padding: 4px 10px; font-size: 13px; font-weight: 600; border-radi
 .zone-source .tile small { color: var(--muted); font-size: 12px; font-weight: 500; }
 .zone-source .field { margin-top: 12px; }
 .wall-sound { margin-top: 16px; }
+
+/* ---- Motion ---------------------------------------------------------------
+   Pressed things give a little and spring back; the menu highlight glides to
+   the item picked; a button doing something long becomes a moving bar; All off
+   fills while it is held. Everything here is switched off under "reduce motion". */
+.btn, .tile, .switch, .seg button, .split-btn, .panel, .scene, .keypad button, .canvas-piece {
+  transition: transform .34s cubic-bezier(.34, 1.56, .64, 1), background .18s, border-color .18s, box-shadow .18s, color .18s;
+}
+.btn:active:not(:disabled), .tile:active, .keypad button:active, .panel:active, .scene:active:not(:disabled), .seg button:active, .split-btn:active { transform: scale(.955); transition-duration: .07s; }
+/* A switch squashes under the finger and springs back as it changes. */
+.switch:active { transform: scale(1.1, .86); transition-duration: .07s; }
+.tile.active, .split-btn.active, .panel.on { animation: settle .32s cubic-bezier(.34, 1.56, .64, 1); }
+@keyframes settle { from { transform: scale(.94); } to { transform: scale(1); } }
+
+/* The highlight that glides between menu items. */
+/* The highlight is placed inside its menu, so the menu has to be positioned. The top menu is
+   left out below 1100px: there it is the bar fixed to the bottom edge, which already is, and
+   saying "relative" here would pull it back up into the header. */
+.seg.glide { position: relative; }
+@media (min-width: 1100px) { .tabbar.glide { position: relative; } }
+.glide::before {
+  content: ""; position: absolute; left: 0; top: 0; width: var(--pill-w, 0); height: var(--pill-h, 0);
+  transform: translate(var(--pill-x, 0), var(--pill-y, 0)); opacity: var(--pill-o, 0);
+  border-radius: var(--radius-s); background: var(--accent-soft); pointer-events: none;
+}
+.glide.glide-ready::before { transition: transform .38s cubic-bezier(.3, 1.25, .5, 1), width .38s cubic-bezier(.3, 1.25, .5, 1), height .2s, opacity .2s; }
+.glide > * { position: relative; }
+.tabbar.glide a.active { background: transparent; }
+.seg.glide::before { border-radius: 999px; background: var(--accent); }
+.seg.glide button.active { background: transparent; border-color: transparent; }
+
+/* A page comes in with a small rise when the menu changes. */
+.view { animation: rise .26s ease-out; }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.toast { animation: toast-in .3s cubic-bezier(.34, 1.56, .64, 1); }
+@keyframes toast-in { from { opacity: 0; transform: translateX(-50%) translateY(12px) scale(.96); } to { opacity: 1; transform: translateX(-50%); } }
+
+/* A button that is busy, and one that fills while held. */
+.action { position: relative; overflow: hidden; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.action-label { position: relative; z-index: 1; }
+.action::before { content: ""; position: absolute; inset: 0; transform: scaleX(0); transform-origin: left; background: currentColor; opacity: .22; }
+.action.holding::before { transform: scaleX(1); transition: transform var(--hold-ms, 700ms) linear; }
+.action.holding { transform: scale(.97); }
+.action.busy { opacity: 1; cursor: progress; }
+.action.busy .action-label { opacity: .75; }
+.action.busy::before { transform: none; inset: auto 0 0 0; height: 4px; opacity: .9; width: 40%; animation: sweep 1.1s ease-in-out infinite; }
+@keyframes sweep { from { left: -40%; } to { left: 100%; } }
+
+/* Loading: the page's shape in grey, shimmering, until the real thing takes its place. */
+.skeleton { background: linear-gradient(100deg, var(--panel) 30%, var(--panel-2) 50%, var(--panel) 70%); background-size: 300% 100%; animation: shimmer 1.4s linear infinite; border-radius: var(--radius); }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+.skeleton-page { min-height: 100vh; }
+.skeleton.bar { height: var(--bar); border-radius: 0; }
+.skeleton-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; padding: 24px; }
+.skeleton.card { height: 220px; }
+/* A picture that hasn't arrived yet shimmers too. */
+.preview:not(:has(img)) { background: linear-gradient(100deg, #05080f 30%, #111a2e 50%, #05080f 70%); background-size: 300% 100%; animation: shimmer 1.6s linear infinite; }
+.preview img { animation: fade-in .3s ease-out; }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---- The touch panel's look ---------------------------------------------------
+   A room-first panel in the manner of a home control touch screen: one soft dark
+   backdrop behind everything, see-through panels over it, big round buttons, light
+   type and one accent colour for "this is the one that's on". All of it sits under
+   .touch, so the admin (which shares this file) keeps the plainer look above. */
+.touch {
+  --panel: rgba(255, 255, 255, .065);
+  --panel-2: rgba(255, 255, 255, .11);
+  --panel-3: #2a3552;            /* stays solid: toasts and slider tracks sit over moving content */
+  --solid: #151d31;              /* for things content scrolls underneath */
+  --line: rgba(255, 255, 255, .09);
+  --line-2: rgba(255, 255, 255, .24);
+  --muted: #b6c1d6;              /* 4.5:1 or better on every panel shade above */
+  --bar: 76px;
+  --now: 88px;                   /* height of the bar along the bottom */
+  min-height: 100vh;
+  background: radial-gradient(120% 90% at 15% 0%, #1b2a4a 0%, rgba(27, 42, 74, 0) 60%), radial-gradient(90% 80% at 100% 100%, #2a1d44 0%, rgba(42, 29, 68, 0) 55%), #0a0f1b;
+  background-attachment: fixed;
+}
+.glyph { flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Type: lighter and a little larger; nothing staff read is under 14px. */
+.touch h2 { font-size: 24px; font-weight: 300; letter-spacing: 0; }
+.touch h3 { font-weight: 500; font-size: 18px; }
+.touch h4 { font-size: 13px; font-weight: 600; }
+.touch .muted, .touch .card .meta, .touch .err, .touch .tile small { font-size: 14px; }
+.touch .hint { opacity: 1; }
+
+/* The top bar: the room on the left, the way home beside it. It has no background of its own. */
+.touch .appbar { background: none; border: 0; padding: 12px 24px; gap: 16px; position: static; min-height: var(--bar); }
+.room-button { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 6px 14px 6px 4px; border: 0; background: none; border-radius: var(--radius-s); max-width: 46vw; }
+.room-button:disabled { opacity: 1; cursor: default; }
+.room-label { display: flex; flex-direction: column; min-width: 0; text-align: left; line-height: 1.1; }
+.room-name { font-size: 26px; font-weight: 300; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.room-label small { color: var(--muted); font-size: 14px; letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.crumbs { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.crumbs h1 { margin: 0; font-size: 18px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home-button { display: flex; align-items: center; gap: 4px; min-height: 48px; padding: 0 16px 0 10px; border-radius: 999px; border: 0; background: var(--panel-2); font-weight: 600; }
+.touch .admin-link { border: 0; background: var(--panel); }
+.touch .view { padding: 8px 24px calc(var(--now) + 40px + env(safe-area-inset-bottom)); }
+
+/* Panels are see-through and borderless; the buttons inside them are a step lighter, so a
+   container and a thing to press don't look alike. */
+.touch .card, .touch .mosaic-wall, .touch .mosaic-side, .touch .remote-keys, .touch .backdrop { border-color: transparent; backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+.touch .btn, .touch .tile, .touch .split-btn, .touch .keypad button { border-color: transparent; }
+.touch .tile.active, .touch .split-btn.active { border-color: var(--accent); }
+.touch .seg button { background: var(--panel-2); border-color: transparent; color: var(--text); }
+.touch .seg button.active { background: var(--accent); }
+.touch .btn.primary { background: var(--accent); color: #fff; }
+/* On, off and "all off" carry weight: they are the most pressed things on their page. */
+.touch .btn.on { background: rgba(52, 211, 153, .26); border-color: transparent; color: #d1fae5; }
+.touch .btn.off { background: rgba(248, 113, 113, .24); border-color: transparent; color: #fee2e2; }
+.touch .guide-ch, .touch .guide-head, .touch .guide-head .corner { background: var(--solid); }
+.touch .toast { bottom: calc(var(--now) + 20px + env(safe-area-inset-bottom)); }
+
+/* The bar along the bottom of every screen: what is playing here, and its volume. */
+.nowbar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 10; min-height: var(--now); display: flex; align-items: center; gap: 8px;
+  padding: 10px 20px calc(10px + env(safe-area-inset-bottom)); background: rgba(13, 19, 34, .82); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
+  border-top: 1px solid var(--line);
+}
+.now-part { display: flex; align-items: center; gap: 12px; min-height: 56px; min-width: 0; flex: 0 1 auto; padding: 6px 16px 6px 10px; border: 0; border-radius: var(--radius); background: none; text-align: left; }
+.now-part:disabled { opacity: 1; cursor: default; }
+.now-part span { display: flex; flex-direction: column; min-width: 0; }
+.now-part small { color: var(--muted); font-size: 13px; }
+.now-part b { font-weight: 500; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.now-keys { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+.round { display: grid; place-items: center; width: 56px; height: 56px; flex: none; padding: 0; border: 0; border-radius: 50%; background: var(--panel-2); transition: transform .34s cubic-bezier(.34, 1.56, .64, 1), background .18s; }
+.round:active { transform: scale(.92); transition-duration: .07s; }
+.round.active { background: var(--accent); }
+/* "Off" stands apart from everything else on the bar, and has to be held. */
+.round.off { width: auto; min-width: 56px; padding: 0 18px; border-radius: 999px; background: rgba(248, 113, 113, .26); color: #fee2e2; font-weight: 600; margin-left: 8px; }
+.round.off .action-label { display: flex; align-items: center; gap: 8px; }
+
+/* Home: scenes as favourites, then a big round button for each thing the room can do. */
+.home { display: flex; flex-direction: column; gap: 28px; padding-top: 8px; }
+.favourites { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.favourite { display: flex; align-items: center; min-height: 72px; padding: 12px 18px; border: 0; border-radius: var(--radius); background: var(--panel-2); text-align: left; }
+.favourite .action-label { display: flex; flex-direction: column; gap: 2px; }
+.favourite b { font-size: 18px; font-weight: 500; }
+.favourite small { color: var(--muted); font-size: 14px; }
+.favourite.active { box-shadow: inset 0 0 0 2px var(--accent); background: var(--accent-soft); }
+.home-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 190px)); justify-content: center; gap: 28px 20px; padding: 12px 0; }
+.home-tile { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 8px; border: 0; background: none; font-size: 18px; font-weight: 400; }
+.disc { display: grid; place-items: center; width: 132px; height: 132px; border-radius: 50%; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); transition: transform .34s cubic-bezier(.34, 1.56, .64, 1), background .18s; }
+.home-tile:active .disc { transform: scale(.93); transition-duration: .07s; background: var(--accent); }
+
+/* Watch and other short flows: one question, big answers. */
+.flow { max-width: 980px; margin: 0 auto; }
+.flow h2 { margin: 8px 0 20px; }
+.lead { color: var(--muted); margin: -8px 0 18px; }
+.choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
+.choice { display: flex; flex-direction: column; justify-content: center; gap: 4px; min-height: 92px; padding: 14px 18px; border: 0; border-radius: var(--radius); background: var(--panel-2); text-align: left; transition: transform .34s cubic-bezier(.34, 1.56, .64, 1), background .18s; }
+.choice:active { transform: scale(.96); transition-duration: .07s; }
+.choice b { font-size: 20px; font-weight: 500; overflow-wrap: anywhere; }
+.choice small { color: var(--muted); font-size: 14px; }
+.choice.active { box-shadow: inset 0 0 0 2px var(--accent); background: var(--accent-soft); }
+.flow-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 24px; }
+.flow-actions .btn { min-width: 160px; }
+
+/* The room picker: a sheet over the screen. */
+.sheet-back { position: fixed; inset: 0; z-index: 30; background: rgba(4, 7, 14, .6); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); display: grid; place-items: start; padding: 12px; animation: fade-in .18s ease-out; }
+.sheet { width: min(420px, 100%); max-height: calc(100vh - 24px); overflow: auto; padding: 20px; border-radius: 20px; background: #18213a; box-shadow: 0 24px 60px rgba(0, 0, 0, .55); animation: rise .24s ease-out; }
+.sheet h2 { margin: 0 0 12px; }
+.room-list { display: flex; flex-direction: column; gap: 6px; }
+.room-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; padding: 0 18px; border: 0; border-radius: var(--radius); background: rgba(255, 255, 255, .06); text-align: left; }
+.room-row b { font-size: 18px; font-weight: 400; }
+.room-row.active { background: var(--accent); }
+
+/* The remote takes the whole screen. With no picture linked, it sits in the middle. */
+.remote-head { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; }
+.touch .remote-title { margin: 0; }
+.touch .remote-pick { margin: 0; }
+.touch .remote { margin-top: 16px; grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr); }
+.touch .remote.no-picture { grid-template-columns: minmax(0, 1fr); }
+.touch .remote.no-picture .remote-keys { justify-self: center; max-width: 560px; }
+.touch .remote-screen { position: static; }
+.remote-mode { margin-bottom: 14px; }
+.remote-mode button { flex: 1; }
+
+@media (max-width: 1099px) {
+  .touch .view { padding: 4px 16px calc(var(--now) + 32px + env(safe-area-inset-bottom)); }
+  .touch .appbar { padding: 10px 16px; }
+  .disc { width: 116px; height: 116px; }
+  .home-tiles { grid-template-columns: repeat(auto-fit, minmax(130px, 170px)); gap: 22px 12px; }
+}
+@media (max-width: 800px) { .touch .remote { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) {
+  .touch { --now: 76px; }
+  .touch .appbar { flex-wrap: wrap; gap: 6px 10px; }
+  .room-name { font-size: 22px; }
+  .crumbs { order: 3; flex-basis: 100%; }
+  .nowbar { padding-left: 8px; padding-right: 8px; gap: 2px; }
+  .now-part { padding: 4px 6px; gap: 8px; }
+  .now-part .glyph, .now-part small { display: none; }
+  .now-part b { font-size: 14px; }
+  .now-keys { gap: 6px; }
+  .round { width: 48px; height: 48px; }
+  .round.off { min-width: 48px; padding: 0 12px; margin-left: 2px; }
+  .off-label { display: none; }
+  .disc { width: 96px; height: 96px; }
+  .disc .glyph { width: 36px; height: 36px; }
+  .home-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 6px; }
+  .home-tile { font-size: 15px; padding: 4px; }
+  .favourites { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* ---- Two kinds of tile, defined once -------------------------------------------
+   A destination (.dest) is a circle with its name under it: somewhere you go.
+   A pick (.pick) is a rectangle of one height with a name and room for one more
+   line: something you choose. Their grid (.tile-grid) is told how many columns to
+   use from the number of tiles, so a last row is never a single tile, and a short
+   last row sits in the middle. */
+.touch { --pick-h: 72px; --pick-pad: 16px; --tile-gap: 12px; }
+.tile-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--tile-gap); }
+.tile-grid > * { flex: 0 0 calc((100% - (var(--cols) - 1) * var(--tile-gap)) / var(--cols)); min-width: 0; }
+.pick {
+  position: relative; display: flex; align-items: center; gap: 12px; height: var(--pick-h); padding: 0 var(--pick-pad);
+  border: 0; border-radius: var(--radius); background: var(--panel-2); text-align: left; overflow: hidden;
+  transition: transform .34s cubic-bezier(.34, 1.56, .64, 1), background .18s, box-shadow .18s;
+}
+.pick:active { transform: scale(.96); transition-duration: .07s; }
+.pick-text, .pick .action-label { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; flex: 1; }
+.pick .action-label { flex-direction: row; align-items: center; gap: 12px; }
+.pick b { font-size: 17px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pick small { color: var(--muted); font-size: 14px; line-height: 18px; height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pick.active { box-shadow: inset 0 0 0 2px var(--accent); background: var(--accent-soft); }
+.pick.quiet { background: var(--panel); }
+.dest { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 8px 4px; border: 0; background: none; font-size: 18px; font-weight: 400; }
+.dest:active .disc { transform: scale(.93); transition-duration: .07s; background: var(--accent); }
+.tile-grid.dests { --tile-gap: 20px; max-width: 1040px; margin: 0 auto; row-gap: 28px; }
+
+/* The scenes page: rows share the height of the screen, up to a sensible size each. */
+.touch .view.page-scenes { display: flex; flex-direction: column; min-height: calc(100vh - var(--bar)); }
+.tile-grid.fill { flex: 1; align-content: center; max-width: 1200px; width: 100%; margin: 0 auto; --tile-gap: 16px; }
+.scene-tile {
+  position: relative; display: flex; height: clamp(120px, 26vh, 240px); padding: 20px; border: 0; border-radius: 20px; background: var(--panel-2);
+  text-align: left; overflow: hidden; transition: transform .34s cubic-bezier(.34, 1.56, .64, 1), background .18s, box-shadow .18s;
+}
+.scene-tile:active { transform: scale(.97); transition-duration: .07s; }
+.scene-tile .action-label { display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; width: 100%; min-width: 0; }
+.scene-tile b { font-size: 24px; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.scene-tile small { color: var(--muted); font-size: 15px; line-height: 20px; height: 40px; overflow: hidden; }
+.scene-tile .pill { position: absolute; top: 16px; right: 16px; }
+.scene-tile.active { background: linear-gradient(150deg, rgba(76, 141, 255, .5), rgba(76, 141, 255, .18)); box-shadow: inset 0 0 0 2px var(--accent); }
+
+/* Listen: every card in a row is as tall as the tallest, with the level at its foot. */
+.touch .cards.zones { align-items: stretch; }
+.touch .card.zone { display: flex; flex-direction: column; }
+.zone-foot { margin-top: auto; padding-top: 16px; }
+.touch .zone-source { margin-bottom: 0; }
+.touch .zone-source .tile-grid { --tile-gap: 8px; justify-content: flex-start; }
+.touch .zone-source .pick { --pick-h: 64px; --pick-pad: 14px; }
+
+/* A zone's volume: a thick bar that fills like a meter, big keys either side, and mute. */
+.level { display: flex; flex-direction: column; gap: 10px; }
+.level-row { display: flex; align-items: center; gap: 10px; }
+.level-key { display: grid; place-items: center; flex: none; width: 64px; height: 64px; padding: 0; border: 0; border-radius: 50%; background: var(--panel-2); touch-action: manipulation; user-select: none; -webkit-user-select: none; transition: transform .34s cubic-bezier(.34, 1.56, .64, 1), background .18s; }
+.level-key:active { transform: scale(.92); transition-duration: .07s; background: var(--accent); }
+.level-bar { position: relative; flex: 1; min-width: 0; height: 56px; border-radius: 16px; background: rgba(255, 255, 255, .08); overflow: hidden; touch-action: pan-y; cursor: ew-resize; }
+.level-fill { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, var(--accent-2), var(--accent)); transition: width .18s ease-out; }
+.level-num { position: absolute; inset: 0; display: grid; place-items: center; font-size: 22px; font-weight: 500; text-shadow: 0 1px 3px rgba(0, 0, 0, .6); pointer-events: none; }
+.level.unknown .level-num { font-size: 15px; color: var(--muted); text-shadow: none; }
+/* Muted: the bar goes grey but still shows the level it will come back to. */
+.level.muted .level-fill { background: rgba(255, 255, 255, .22); }
+.level.muted .level-num { color: var(--muted); }
+.mute-key { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 56px; border: 0; border-radius: 16px; background: var(--panel-2); font-weight: 600; transition: transform .34s cubic-bezier(.34, 1.56, .64, 1), background .18s; }
+.mute-key:active { transform: scale(.97); transition-duration: .07s; }
+.mute-key.on { background: #dc2626; color: #fff; }
+.touch .round.active { background: #dc2626; }
+
+@media (max-width: 600px) {
+  .dest { font-size: 15px; }
+  .tile-grid.dests { --tile-gap: 6px; row-gap: 18px; }
+  .scene-tile { height: clamp(110px, 20vh, 200px); padding: 14px; }
+  .scene-tile b { font-size: 19px; }
+}
+
+/* ---- One video wall, top to bottom: layout, the wall, what goes on it ---------- */
+.touch .view.page-walls { display: flex; flex-direction: column; min-height: calc(100vh - var(--bar)); }
+.wall-stage { flex: 1; display: flex; flex-direction: column; gap: 10px; min-height: 0; height: calc(100vh - var(--bar) - var(--now) - 56px); }
+.stage-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.stage-row h2 { margin: 0 6px 0 0; }
+.stage-row h4 { margin: 0 4px 0 0; }
+.stage-row .grow { flex: 1; }
+.touch .view-toggle button { min-height: 44px; padding: 8px 16px; }
+/* The wall is sized by script to fill this box, so it sits out of the flow: otherwise its own
+   size would push the box taller, and the two would chase each other down the page. */
+.stage { position: relative; flex: 1 1 0; min-height: 140px; }
+.stage-wall { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: #05080f; border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 3px #000, 0 12px 40px rgba(0, 0, 0, .5); }
+.stage-wall.off { opacity: .55; }
+.pane { position: absolute; box-sizing: border-box; padding: 0; border: 1px solid #05080f; background: #131d33; color: #fff; overflow: hidden; display: flex; align-items: flex-end; text-align: left; }
+.pane .preview { position: absolute; inset: 0; margin: 0; aspect-ratio: auto; border: 0; border-radius: 0; background: none; pointer-events: none; }
+.pane .preview img { object-fit: cover; }
+.pane-label { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 3px; margin: 8px; min-width: 0; }
+.pane-label small, .pane-label b, .pane-label em { align-self: flex-start; padding: 2px 8px; border-radius: 6px; background: rgba(5, 8, 15, .74); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pane-label small { font-size: 14px; color: #d5def0; }
+.pane-label b { font-size: clamp(14px, 1.8vw, 20px); font-weight: 500; }
+.pane-label em { font-style: normal; font-size: 14px; color: var(--warn); }
+/* The picked pane can't be missed: a thick ring in the accent colour, above its neighbours. */
+.pane.selected { z-index: 2; box-shadow: inset 0 0 0 5px var(--accent); }
+.bezel { position: absolute; box-sizing: border-box; border: 1px solid rgba(0, 0, 0, .7); pointer-events: none; z-index: 1; }
+.strip-head { display: flex; align-items: center; gap: 12px; min-height: 28px; }
+.strip-head h4 { margin: 0; }
+.strip-head .switch { min-height: 36px; }
+.small-btn { min-height: 44px; padding: 8px 16px; }
+.strip { display: flex; gap: 10px; overflow-x: auto; padding: 2px 2px 6px; scrollbar-width: thin; }
+.thumb { flex: none; width: 148px; display: flex; flex-direction: column; gap: 4px; padding: 6px; border: 0; border-radius: var(--radius-s); background: var(--panel-2); text-align: left; transition: transform .34s cubic-bezier(.34, 1.56, .64, 1), background .18s, box-shadow .18s; }
+.thumb:active { transform: scale(.95); transition-duration: .07s; }
+.thumb .preview { width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 6px; margin: 0; }
+.thumb.plain .preview { display: grid; place-items: center; background: rgba(255, 255, 255, .07); animation: none; }
+.thumb b { font-size: 15px; font-weight: 500; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.thumb small { color: var(--muted); font-size: 14px; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.thumb.active { box-shadow: inset 0 0 0 2px var(--accent); background: var(--accent-soft); }
+.menu { position: relative; }
+.menu-button { display: flex; align-items: center; gap: 6px; min-height: 48px; }
+.menu-list { position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 260px; max-height: 60vh; overflow: auto; padding: 6px; border-radius: var(--radius); background: #1b2540; box-shadow: 0 18px 48px rgba(0, 0, 0, .55); animation: rise .18s ease-out; }
+.menu-list button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 0 14px; border: 0; border-radius: var(--radius-s); background: none; text-align: left; font-weight: 500; }
+.menu-list button:active, .menu-list button.active { background: var(--accent-soft); }
+.menu-list button.active { box-shadow: inset 0 0 0 1px var(--accent); }
+.touch .layouts .split-btn { min-height: 48px; }
+@media (max-width: 800px) {
+  /* A phone hasn't the height for it all at once: the screen scrolls, and the wall keeps its shape. */
+  .wall-stage { height: auto; }
+  .stage { min-height: 0; flex: none; }
+  .stage-wall { position: relative; left: auto; top: auto; transform: none; width: 100% !important; height: auto !important; aspect-ratio: 16 / 9; }
+  .touch .layouts .split-btn { font-size: 0; gap: 0; padding: 8px 10px; }
+  .thumb { width: 124px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

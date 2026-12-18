@@ -83,7 +83,8 @@ export function MosaicPanel({ device, profile, groups, background, top }: { devi
   const videos = (st.videos as { name: string }[] | undefined) ?? [];
   const slotsOf = (g: string) => (st[`groups.${g}.slots`] as Slot[] | undefined) ?? [];
   const bg = { on: isOn(st["background.on"]), ndiName: String(st["background.ndiName"] ?? ""), playlist: String(st["background.playlist"] ?? ""), video: String(st["background.video"] ?? "") };
-  const hasBackground = background && st["background.signal"] !== undefined && !!profile.commands.background_stream;
+  // The admin can leave the background off a canvas whose displays never use one.
+  const hasBackground = background && device.touch?.background !== false && st["background.signal"] !== undefined && !!profile.commands.background_stream;
 
   // What's picked may have gone (the split changed): fall back to the first piece.
   // A canvas with no walls has only its background to choose, so that is picked from the start.
@@ -206,7 +207,7 @@ export function MosaicPanel({ device, profile, groups, background, top }: { devi
         {hasBackground && (
           <button className={`backdrop${target?.kind === "background" ? " selected" : ""}`} aria-pressed={target?.kind === "background"} onClick={() => setPicked({ kind: "background" })}>
             {bg.ndiName && bg.on && <Preview key={bg.ndiName} url={streamUrl(device, bg.ndiName)} everyMs={1000} quiet />}
-            <small>{groups.length ? "Background (under every wall)" : "Showing now"}</small>
+            <small>{groups.length ? "Background (under every wall), tap to change" : "Showing now"}</small>
             <b>{playing(bg)?.text ?? "Nothing chosen"}</b>
             <span className={`pill ${bg.on ? "ok" : ""}`}>{bg.on ? "on" : "off"}</span>
           </button>
@@ -223,6 +224,7 @@ export function MosaicPanel({ device, profile, groups, background, top }: { devi
                 <button className={`switch${bg.on ? " on" : ""}`} aria-pressed={bg.on} onClick={() => run("background_on", { on: !bg.on })}>{bg.on ? "On" : "Off"}</button>
               </div>
             )}
+            {target.kind === "background" && <h4>Streams</h4>}
             <div className="sources">
               {streams.map((s) => {
                 const label = streamLabel(s);
@@ -247,7 +249,7 @@ export function MosaicPanel({ device, profile, groups, background, top }: { devi
             )}
             {target.kind === "background" && videos.length > 0 && !!profile.commands.background_video && (
               <>
-                <h4>Video files</h4>
+                <h4>Videos</h4>
                 <div className="sources">
                   {videos.map((v) => (
                     <button key={v.name} className={`tile${bg.video === v.name ? " active" : ""}`} onClick={() => put({ video: v.name }, v.name)}>{v.name}</button>
@@ -263,7 +265,7 @@ export function MosaicPanel({ device, profile, groups, background, top }: { devi
             )}
           </>
         ) : (
-          <p className="muted">Pick a split for the wall, then tap a piece of it to choose what it shows.</p>
+          <p className="muted">{groups.length ? "Pick a split for the wall, then tap a piece of it to choose what it shows." : "This canvas has no walls to choose content for, and its background isn't offered here. The picture shows what it is sending out."}</p>
         )}
       </aside>
     </div>

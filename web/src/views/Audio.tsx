@@ -2,6 +2,7 @@ import type { Control, UiDevice } from "../api.ts";
 import { Controls } from "../components/Controls.tsx";
 import { ZoneLevel, ZoneSource, audioDevices, isSpeaker, zonesOf, type Zone } from "../components/ZoneSound.tsx";
 import { useApp } from "../context.tsx";
+import { useScope } from "../scope.ts";
 
 // Sound on its own page: every audio device (the Atlas DSP), one card per zone
 // with where its sound comes from, volume and mute, then anything that covers
@@ -26,20 +27,23 @@ function AudioDevice({ device, title }: { device: UiDevice; title: boolean }) {
   const { ui, state } = useApp();
   const profile = ui.profiles[device.profile];
   const view = state.devices[device.id];
-  const all = zonesOf(ui, device, view?.state ?? {});
+  const scope = useScope();
+  // Only the room's zones, when a room is picked.
+  const all = zonesOf(ui, device, view?.state ?? {}).filter((z) => scope.zones.some((s) => s.device.id === z.device.id && s.id === z.id));
   // A zone the admin tied to a video wall takes its TV sound from that wall's sound output only,
   // since that output's delay is set to match the screens the zone sits by.
   const walls = ui.devices.filter((d) => d.speakers?.length);
   const wallOf = (z: Zone) => walls.find((w) => isSpeaker(w, z));
   const zones = all;
-  const rest: Control[] = profile.controls.filter((c) => !(c.type === "group" && c.repeat));
+  // What covers the whole processor (its own scenes) belongs to the venue, not to one room.
+  const rest: Control[] = scope.room ? [] : profile.controls.filter((c) => !(c.type === "group" && c.repeat));
   const groups = zoneGroups(zones);
   const status = view?.problem ? "problem" : view?.online ? "online" : "offline";
 
   return (
     <div className="audio">
       <div className="toolbar">
-        <h2>{title ? device.name : "Audio"}</h2>
+        <h2>{title ? device.name : scope.room ? `Sound in ${scope.name}` : "Sound"}</h2>
         <span className={`pill ${status === "online" ? "ok" : status === "offline" ? "warn" : "bad"}`}>{status === "problem" ? "Needs setup" : status === "online" ? "Online" : "Offline"}</span>
       </div>
       {view?.problem && <p className="err">{view.problem}</p>}
@@ -63,11 +67,12 @@ function AudioDevice({ device, title }: { device: UiDevice; title: boolean }) {
               <section className="card zone" key={z.id}>
                 <h3>{z.name}</h3>
                 <ZoneSource zones={[z]} toast={z.name} wall={wallOf(z)} />
-                <ZoneLevel zone={z} />
+                {/* Pushed to the foot of the card, so volume and mute line up across a row of zones. */}
+                <div className="zone-foot"><ZoneLevel zone={z} /></div>
               </section>
             ))}
           </div>
-          {!all.length && <p className="empty">No zones are set up for {device.name}. Add them on the device in the admin.</p>}
+          {!all.length && <p className="empty">{scope.room ? `${scope.name} has no speakers of its own. Pick Whole venue to reach every zone.` : `No zones are set up for ${device.name}. Add them on the device in the admin.`}</p>}
           {rest.length > 0 && <Controls device={device} profile={profile} controls={rest} />}
         </>
       )}

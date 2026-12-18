@@ -1,4 +1,8 @@
+import { useEffect, useRef, useState } from "react";
 import { api, soundLinks, type Control, type Ui, type UiDevice, type UiProfile } from "../api.ts";
+import { ICONS } from "../routes.ts";
+import { Icon } from "./Icon.tsx";
+import { Pick, TileGrid } from "./Tiles.tsx";
 import { useApp } from "../context.tsx";
 import { render, renderParams } from "../template.ts";
 import { Controls, optionsFor, resolve } from "./Controls.tsx";
@@ -72,6 +76,7 @@ function wiredSound(ui: Ui, devices: Record<string, { state: Record<string, unkn
  */
 export function ZoneSource({ zones, toast, wall }: { zones: Zone[]; toast: string; wall?: UiDevice }) {
   const { ui, state, act } = useApp();
+  const [all, setAll] = useState(false);
   const first = zones[0];
   const c = first?.select;
   if (!first || !c) return null;
@@ -112,37 +117,197 @@ export function ZoneSource({ zones, toast, wall }: { zones: Zone[]; toast: strin
     }, `${toast}: ${label}`);
   };
 
+  // Every source is one tile of the same height. With more than four, the first four show (the
+  // one that is on always among them) and "More" brings out the rest.
+  const tiles = ordered.flatMap((s) => {
+    const w = s.wired;
+    // The zone's own wall: one tile per TV it can play, in place of a "TV sound" tile and a second choice.
+    if (s.own && w?.cap && w.out !== undefined && w.streams.length) {
+      return w.streams.map((n) => ({ key: `${s.value}|${n}`, name: streamLabel(n).short, note: undefined as string | undefined, on: current === s && w.playing === n, pick: () => choose(s, n) }));
+    }
+    return [{ key: String(s.value), name: s.label, note: s.hint ? (s.own ? `now ${s.hint}` : `playing ${s.hint}`) : undefined, on: current === s, pick: () => choose(s) }];
+  });
+  const LIMIT = 4;
+  const folded = tiles.length > LIMIT && !all;
+  const lead = folded ? [...tiles.filter((t) => t.on), ...tiles.filter((t) => !t.on)].slice(0, LIMIT - 1) : tiles;
+  const shown = folded ? tiles.filter((t) => lead.includes(t)) : tiles;
+
   return (
     <div className="zone-source">
       <h4>Sound from</h4>
-      <div className="tiles">
-        {ordered.flatMap((s) => {
-          const w = s.wired;
-          // The zone's own wall: one button per TV it can play, in place of a "TV sound" button and a second choice.
-          if (s.own && w?.cap && w.out !== undefined && w.streams.length) {
-            return w.streams.map((n) => {
-              const on = current === s && w.playing === n;
-              return (
-                <button key={`${s.value}|${n}`} className={`tile${on ? " active" : ""}`} aria-pressed={on} onClick={() => choose(s, n)}>
-                  {streamLabel(n).short}
-                </button>
-              );
-            });
-          }
-          return [(
-            <button key={String(s.value)} className={`tile${current === s ? " active" : ""}`} aria-pressed={current === s} onClick={() => choose(s)}>
-              {s.label}
-              {s.hint && <small>{s.own ? `now: ${s.hint}` : `playing ${s.hint}`}</small>}
-            </button>
-          )];
-        })}
-      </div>
+      <TileGrid cols={2}>
+        {shown.map((t) => <Pick key={t.key} name={t.name} note={t.note} active={t.on} onClick={t.pick} />)}
+        {tiles.length > LIMIT && <Pick name={all ? "Fewer" : "More"} note={all ? undefined : `${tiles.length - shown.length} more`} className="quiet" onClick={() => setAll(!all)} />}
+      </TileGrid>
       {!same && list.length > 1 && list.some((z) => z.value !== undefined) && <p className="help">These zones are on different sources. Tap one to put them all on it.</p>}
     </div>
   );
 }
 
-/** A zone's volume, mute and anything else its device type offers besides the source. */
+/** How far one press of minus or plus moves a level, in the device's own units: about a fortieth of its range. */
+export const levelStep = (min: number, max: number) => Math.max(1, Math.round((max - min) / 40));
+
+/**
+ * Runs `fn` once on press and again and again while the press is held, for the volume keys.
+ * A keyboard's Enter or Space runs it once.
+ */
+export function useRepeat(fn: () => void) {
+  const timers = useRef<{ wait?: number; every?: number }>({});
+  const latest = useRef(fn);
+  latest.current = fn;
+  const stop = () => {
+    clearTimeout(timers.current.wait);
+    clearInterval(timers.current.every);
+  };
+  useEffect(() => stop, []);
+  return {
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.button !== 0) return;
+      stop();
+      latest.current();
+      timers.current.wait = window.setTimeout(() => {
+        timers.current.every = window.setInterval(() => latest.current(), 140);
+      }, 420);
+    },
+    onPointerUp: stop,
+    onPointerLeave: stop,
+    onPointerCancel: stop,
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if ((e.key === "Enter" || e.key === " ") && !e.repeat) latest.current();
+    },
+  };
+}
+
+/**
+ * A zone's volume as staff think of it: a thick bar that fills like a meter with a number from
+ * 0 to 100 in it, a big minus and plus, and a mute button. The number is only how the level is
+ * shown; what goes to the device is still its own value (dB on the Atlas), in whole steps.
+ * A tap on the bar does nothing, so a stray touch can't jump the level; it can be dragged.
+ */
+function LevelBar({ zone }: { zone: Zone }) {
+  const { state, act } = useApp();
+  const level = zoneLevel(zone, state.devices[zone.device.id]?.state ?? {});
+  const [target, setTarget] = useState<number>();
+  const pending = useRef<number>();
+  const drag = useRef<{ x: number; from: number; moved: boolean; sent: number }>();
+  const span = level.max - level.min || 1;
+  const step = levelStep(level.min, level.max);
+  const value = target ?? level.gain;
+  const shown = value === undefined ? undefined : Math.round(((value - level.min) / span) * 100);
+
+  // What was asked for shows at once; the device's own report takes over when it arrives.
+  useEffect(() => {
+    if (target === undefined) return;
+    const t = window.setTimeout(() => setTarget(undefined), 1500);
+    return () => clearTimeout(t);
+  }, [target, level.gain]);
+
+  const send = (v: number) => {
+    const next = Math.min(level.max, Math.max(level.min, Math.round(v)));
+    pending.current = next;
+    setTarget(next);
+    void act(() => level.setGain(next));
+  };
+  const nudge = (dir: number) => send((pending.current !== undefined && target !== undefined ? pending.current : level.gain ?? level.min) + dir * step);
+  const down = useRepeat(() => nudge(-1));
+  const up = useRepeat(() => nudge(1));
+
+  const bar = {
+    onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!level.canGain) return;
+      drag.current = { x: e.clientX, from: value ?? level.min, moved: false, sent: 0 };
+      e.currentTarget.setPointerCapture(e.pointerId);
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
+      const d = drag.current;
+      if (!d) return;
+      const dx = e.clientX - d.x;
+      // Only a real drag counts: a tap, or a finger that wobbles, leaves the level where it is.
+      if (!d.moved && Math.abs(dx) < 10) return;
+      d.moved = true;
+      const next = Math.min(level.max, Math.max(level.min, Math.round(d.from + (dx / e.currentTarget.clientWidth) * span)));
+      pending.current = next;
+      setTarget(next);
+      if (Date.now() - d.sent > 200) {
+        d.sent = Date.now();
+        void act(() => level.setGain(next));
+      }
+    },
+    onPointerUp: () => {
+      const d = drag.current;
+      drag.current = undefined;
+      if (d?.moved && pending.current !== undefined) void act(() => level.setGain(pending.current!));
+    },
+    onPointerCancel: () => { drag.current = undefined; },
+  };
+
+  return (
+    <div className={`level${level.muted ? " muted" : ""}${shown === undefined ? " unknown" : ""}`}>
+      {level.canGain && (
+        <div className="level-row">
+          <button className="level-key" aria-label={`${zone.name} volume down`} {...down}><Icon d={ICONS.minus} size={28} /></button>
+          <div className="level-bar" role="meter" aria-label={`${zone.name} volume`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={shown ?? 0} {...bar}>
+            <i className="level-fill" style={{ width: `${shown ?? 0}%` }} />
+            <span className="level-num">{shown === undefined ? "No reading" : shown}</span>
+          </div>
+          <button className="level-key" aria-label={`${zone.name} volume up`} {...up}><Icon d={ICONS.plus} size={28} /></button>
+        </div>
+      )}
+      {level.canMute && (
+        <button className={`mute-key${level.muted ? " on" : ""}`} aria-pressed={level.muted} onClick={() => act(() => level.setMute(!level.muted))}>
+          <Icon d={level.muted ? ICONS.muted : ICONS.speaker} />
+          <span>{level.muted ? "Muted" : "Mute"}</span>
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** A zone's volume and mute, and anything else its device type offers besides the source. */
 export function ZoneLevel({ zone }: { zone: Zone }) {
-  return <Controls device={zone.device} profile={zone.profile} controls={(zone.control.controls ?? []).filter((c) => c !== zone.select)} item={zone.item} />;
+  const rest = (zone.control.controls ?? []).filter((c) => c !== zone.select && c.type !== "slider" && c.type !== "toggle");
+  return (
+    <>
+      <LevelBar zone={zone} />
+      {rest.length > 0 && <Controls device={zone.device} profile={zone.profile} controls={rest} item={zone.item} />}
+    </>
+  );
+}
+
+/** What a zone is listening to, in the words on its buttons: a TV's name, or the input's own. */
+export function zoneNow(ui: Ui, devices: Record<string, { state: Record<string, unknown> } | undefined>, zone: Zone): string {
+  const c = zone.select;
+  if (!c) return "";
+  const base = { settings: zone.device.settings, device: zone.device, state: devices[zone.device.id]?.state ?? {}, item: zone.item };
+  const value = c.state ? resolve(render(c.state, base), base) : undefined;
+  if (value === undefined || value === null || value === "") return "";
+  const param = zone.profile.commands[c.command!]?.params[c.param!];
+  const option = optionsFor(c, param, base, ui.channels).find((o) => String(o.value) === String(value));
+  const wired = wiredSound(ui, devices, zone.device.id, value as string | number);
+  if (wired?.playing) return streamLabel(wired.playing).short;
+  return wired ? tvName(wired.canvas) : option?.label ?? "";
+}
+
+/**
+ * A zone's volume and mute, read and set through its device type's own controls: the slider and
+ * the switch of its group. For the keys on the bar along the bottom of every screen.
+ */
+export function zoneLevel(zone: Zone, state: Record<string, unknown>) {
+  const ctx = { settings: zone.device.settings, device: zone.device, state, item: zone.item };
+  const slider = zone.control.controls?.find((c) => c.type === "slider" && c.command && c.param);
+  const toggle = zone.control.controls?.find((c) => c.type === "toggle" && c.command && c.param);
+  const range = slider ? zone.profile.commands[slider.command!]?.params[slider.param!] : undefined;
+  const raw = slider?.state ? resolve(render(slider.state, ctx), ctx) : undefined;
+  const mutedRaw = toggle?.state ? resolve(render(toggle.state, ctx), ctx) : undefined;
+  return {
+    gain: typeof raw === "number" ? raw : undefined,
+    min: range?.min ?? -80,
+    max: range?.max ?? 0,
+    muted: mutedRaw === true || mutedRaw === 1 || mutedRaw === "1" || mutedRaw === "true",
+    canGain: !!slider,
+    canMute: !!toggle,
+    setGain: (v: number) => api.command(zone.device.id, slider!.command!, { ...renderParams(slider!.params, ctx), [slider!.param!]: v }),
+    setMute: (on: boolean) => api.command(zone.device.id, toggle!.command!, { ...renderParams(toggle!.params, ctx), [toggle!.param!]: on }),
+  };
 }
