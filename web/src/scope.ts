@@ -86,6 +86,7 @@ export function useRooms() {
   const { ui, state } = useApp();
   return ui.rooms.filter((r) => {
     const s = build(ui, state.devices, r);
-    return s.walls.length > 0 || s.remotes.length > 0 || s.loose.length > 0;
+    // A room whose only equipment is a mosaic canvas (an ultrawide, an outside TV) counts too.
+    return s.walls.length > 0 || s.canvases.length > 0 || s.remotes.length > 0 || s.loose.length > 0;
   });
 }
