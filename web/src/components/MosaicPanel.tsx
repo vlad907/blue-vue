@@ -226,11 +226,13 @@ export function MosaicPanel({ device, profile, groups, background, top }: { devi
             )}
             {target.kind === "background" && <h4>Streams</h4>}
             <div className="sources">
-              {streams.map((s) => {
+              {streams.map((s, i) => {
                 const label = streamLabel(s);
                 return (
-                  <button key={s} className={`tile${current?.ndiName === s ? " active" : ""}`} onClick={() => put({ ndiName: s }, label.short)}>
-                    {label.short}
+                  <button key={s} className={`thumb${current?.ndiName === s ? " active" : ""}`} aria-pressed={current?.ndiName === s} onClick={() => put({ ndiName: s }, label.short)}>
+                    {/* A live picture of the stream. The media server reads at most eight at once, so only the first eight get one. */}
+                    {i < 8 ? <Preview url={streamUrl(device, s)} everyMs={2500} quiet /> : <span className="preview" />}
+                    <b>{label.short}</b>
                     {label.detail && <small>{label.detail}</small>}
                   </button>
                 );

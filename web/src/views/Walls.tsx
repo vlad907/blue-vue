@@ -4,13 +4,12 @@ import { Controls } from "../components/Controls.tsx";
 import { CanvasMap } from "../components/CanvasMap.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { Pick, TileGrid, balanced, useWidth } from "../components/Tiles.tsx";
-import { WallStage } from "../components/WallStage.tsx";
 import { ICONS, PAGES, go } from "../routes.ts";
 import { canDraw, wallShown, type MosaicGroup } from "../components/MosaicPanel.tsx";
 import { useApp } from "../context.tsx";
 import { useScope } from "../scope.ts";
 
-/** The wall picked in the sub-menu, kept in the address ("#walls/centre") so a reload or a bookmark comes back to it. */
+/** The canvas picked in the sub-menu, kept in the address ("#walls/inside-bar") so a reload or a bookmark comes back to it. */
 function usePicked() {
   const read = () => decodeURIComponent(location.hash.slice(1).split("/")[1] ?? "");
   const [picked, setPicked] = useState(read);
@@ -29,56 +28,39 @@ export function Walls() {
   const { ui, state } = useApp();
   const scope = useScope();
   const width = useWidth();
-  const [map, setMap] = useState(false);
   const none = new Set<string>();
+  // Every canvas opens as its map: the live picture it is sending out, with each wall drawn where
+  // it hangs. Staff tap a wall on the picture, then what it should show in the list beside it.
   const canvases = scope.canvases
     .map((d) => ({ device: d, profile: ui.profiles[d.profile] }))
-    .filter((c) => mosaicParts(c.device, c.profile, none, state.devices[c.device.id]?.state.groupList, hasBackdrop(c.profile, state.devices[c.device.id]?.state)).any);
-  // Every wall the room has, across its canvases. A canvas with no wall of its own (one screen
-  // that follows the background) is listed too, and opens on its map.
-  const walls = canvases.flatMap((c) => {
-    const drawn = mosaicParts(c.device, c.profile, none, state.devices[c.device.id]?.state.groupList).drawn;
-    return drawn.length ? drawn.map((g) => ({ ...c, group: g as MosaicGroup | undefined })) : [{ ...c, group: undefined as MosaicGroup | undefined }];
-  });
-  // "#walls/<canvas>" and "#walls/<canvas>/<wall>" both land here; the first opens the canvas's only wall.
-  const [canvasId, groupId] = usePicked().split("/");
-  const ofCanvas = walls.filter((w) => w.device.id === canvasId);
-  const current = walls.find((w) => w.device.id === canvasId && w.group?.id === groupId) ?? (ofCanvas.length === 1 ? ofCanvas[0] : undefined) ?? (walls.length === 1 ? walls[0] : undefined);
-  const several = new Set(walls.map((w) => w.device.id)).size > 1;
+    .map((c) => ({ ...c, parts: mosaicParts(c.device, c.profile, none, state.devices[c.device.id]?.state.groupList, hasBackdrop(c.profile, state.devices[c.device.id]?.state)) }))
+    .filter((c) => c.parts.any);
+  // "#walls/<canvas>" opens that canvas. An older "#walls/<canvas>/<wall>" address opens it too.
+  const [canvasId] = usePicked().split("/");
+  const current = canvases.find((c) => c.device.id === canvasId) ?? (canvases.length === 1 ? canvases[0] : undefined);
 
-  if (!walls.length) return <p className="empty">{scope.room ? `${scope.name} has no video walls.` : "No video walls yet. Add the mosaic engine in the admin."}</p>;
+  if (!canvases.length) return <p className="empty">{scope.room ? `${scope.name} has no video walls.` : "No video walls yet. Add the mosaic engine in the admin."}</p>;
 
   if (!current) {
     return (
       <div className="flow">
         <h2>Which wall?</h2>
-        <TileGrid cols={balanced(walls.length, width < 600 ? 2 : width < 1100 ? 3 : 4)}>
-          {walls.map((w) => (
-            <Pick key={`${w.device.id}|${w.group?.id ?? ""}`} name={w.group?.name ?? plain(w.device.name)} note={w.group ? (several ? plain(w.device.name) : undefined) : "One screen"} icon={PAGES.walls.icon} onClick={() => go("walls", `${w.device.id}/${w.group?.id ?? ""}`)} />
-          ))}
+        <TileGrid cols={balanced(canvases.length, width < 600 ? 2 : width < 1100 ? 3 : 4)}>
+          {canvases.map((c) => {
+            const walls = c.parts.drawn.length;
+            return <Pick key={c.device.id} name={plain(c.device.name)} note={walls > 1 ? `${walls} walls` : walls ? undefined : "One screen"} icon={PAGES.walls.icon} onClick={() => go("walls", c.device.id)} />;
+          })}
         </TileGrid>
       </div>
     );
   }
 
-  const back = walls.length > 1 ? <button className="home-button" onClick={() => go("walls")}><Icon d={ICONS.back} size={20} /><span>Walls</span></button> : undefined;
-  const mapToggle = current.group && (
-    <div className="seg view-toggle">
-      <button className={map ? "" : "active"} onClick={() => setMap(false)}>Wall</button>
-      <button className={map ? "active" : ""} onClick={() => setMap(true)}>Map</button>
-    </div>
+  return (
+    <>
+      {canvases.length > 1 && <div className="stage-row"><button className="home-button" onClick={() => go("walls")}><Icon d={ICONS.back} size={20} /><span>Walls</span></button></div>}
+      <MosaicSection key={current.device.id} device={current.device} profile={current.profile} skip={none} />
+    </>
   );
-  // The map is the installer's picture of the whole canvas: every screen where it sits, loose
-  // ones included. It is the only view for a canvas that has no wall.
-  if (map || !current.group) {
-    return (
-      <>
-        <div className="stage-row">{back}{mapToggle}</div>
-        <MosaicSection key={current.device.id} device={current.device} profile={current.profile} skip={none} />
-      </>
-    );
-  }
-  return <WallStage key={`${current.device.id}|${current.group.id}`} device={current.device} profile={current.profile} group={current.group} head={<>{back}{mapToggle}</>} />;
 }
 
 const soundOf = (profile: UiProfile) => profile.capabilities.soundSource as { outputsFrom: string } | undefined;
