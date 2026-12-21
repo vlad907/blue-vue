@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { adminApi, slugify, type LogEntry, type Site, type SiteDevice } from "./adminApi.ts";
+import { adminApi, slugify, type LogEntry, type Profile, type Site, type SiteDevice } from "./adminApi.ts";
 import { useDraft } from "./draft.tsx";
 import { Check, Field, ParamsForm, Pick, SettingsForm, Text, defaultSettings } from "./forms.tsx";
 import { useLive } from "./live.tsx";
@@ -143,7 +143,17 @@ export function Devices() {
           onDelete={(id) => update((s) => removeDevices(s, [id]))}
         />
       )}
-      {testing && editing === null && !addingTvs && !addingMosaic && <DeviceConsole id={testing} unsaved={dirty} onClose={() => setTesting(undefined)} />}
+      {testing && editing === null && !addingTvs && !addingMosaic && (
+        <DeviceConsole
+          key={testing}
+          id={testing}
+          unsaved={dirty}
+          // Previous and next walk the devices the table shows that can be tested.
+          others={shown.filter((d) => d.id === testing || (state?.devices[d.id] && !state.devices[d.id].problem)).map((d) => d.id)}
+          onPick={setTesting}
+          onClose={() => setTesting(undefined)}
+        />
+      )}
     </div>
   );
 }
@@ -269,14 +279,19 @@ function PreviewLink({ device: d, onChange }: { device: SiteDevice; onChange: (p
   );
 }
 
-function DeviceConsole({ id, unsaved, onClose }: { id: string; unsaved: boolean; onClose: () => void }) {
+const ARROW = /^(?:dpad|key|cursor|arrow)?[_-]?(up|down|left|right)$/i;
+const OK = /^(?:dpad|key|cursor)?[_-]?(center|ok|select|enter)$/i;
+const keyName = (v: string | number) => String(v).replace(/^(dpad|key)[_-]/i, "").replace(/[_-]+/g, " ").toLowerCase();
+
+function DeviceConsole({ id, unsaved, others, onPick, onClose }: { id: string; unsaved: boolean; others: string[]; onPick: (id: string) => void; onClose: () => void }) {
   const { site, profiles, notice } = useDraft();
   const state = useLive();
   const device = site.devices.find((d) => d.id === id)!;
   const profile = profiles[device.profile];
   const commands = Object.entries(profile?.commands ?? {}).filter(([, c]) => !c.hidden);
-  const [command, setCommand] = useState(commands[0]?.[0]);
+  const [command, setCommand] = useState<string>();
   const [params, setParams] = useState<Record<string, unknown>>({});
+  const [last, setLast] = useState<string>(); // the button pressed last, lit until the next one
   const [log, setLog] = useState<LogEntry[]>([]);
   const logRef = useRef<HTMLDivElement>(null);
   const live = state?.devices[id];
@@ -295,12 +310,35 @@ function DeviceConsole({ id, unsaved, onClose }: { id: string; unsaved: boolean;
     logRef.current?.scrollTo(0, logRef.current.scrollHeight);
   }, [log.length]);
 
+  // One press sends: commands that need nothing, and each choice of a command whose only input is a fixed list.
+  // The rest (a number, some text, a list read from the device) open a small form.
+  const choices = (c: Profile["commands"][string]) => {
+    const ps = Object.entries(c.params);
+    return ps.length === 1 && ps[0][1].values?.length && !ps[0][1].optionsFrom ? { name: ps[0][0], param: ps[0][1] } : undefined;
+  };
+  const plain = commands.filter(([, c]) => !Object.keys(c.params).length);
+  const lists = commands.filter(([, c]) => choices(c));
+  const forms = commands.filter(([, c]) => Object.keys(c.params).length && !choices(c));
+  const send = (name: string, p: Record<string, unknown>, label: string, mark = name) => {
+    setLast(mark);
+    adminApi.command(id, name, p).then(() => notice(`Sent ${label}`), (err) => notice(err.message, true));
+  };
+  const at = others.indexOf(id);
   const cmd = command ? profile?.commands[command] : undefined;
   return (
     <aside className="drawer">
       <div className="row-between">
         <h2>Test {device.name}</h2>
-        <button className="icon" onClick={onClose}>✕</button>
+        <span className="row-tight">
+          {others.length > 1 && (
+            <>
+              <button className="btn small" title="Test the device above" disabled={at <= 0} onClick={() => onPick(others[at - 1])}>◀</button>
+              <span className="muted">{at + 1} of {others.length}</span>
+              <button className="btn small" title="Test the device below" disabled={at < 0 || at >= others.length - 1} onClick={() => onPick(others[at + 1])}>▶</button>
+            </>
+          )}
+          <button className="icon" onClick={onClose}>✕</button>
+        </span>
       </div>
       {unsaved && <p className="help">You have unsaved changes; this tests the device as last saved.</p>}
       <div className="row-tight">
@@ -310,22 +348,58 @@ function DeviceConsole({ id, unsaved, onClose }: { id: string; unsaved: boolean;
 
       {(profile?.transport.type === "androidtv" || profile?.transport.type === "appletv") && <PairPanel id={id} unsaved={unsaved} paired={live?.online === true} appleTv={profile.transport.type === "appletv"} />}
 
-      <h3 className="section">Send a command</h3>
-      <div className="aform">
-        <Field label="Command">
-          <Pick value={command} options={commands.map(([k, c]) => ({ value: k, label: c.label ?? k }))} onChange={(c) => { setCommand(c); setParams({}); }} />
-        </Field>
-      </div>
-      {cmd && <ParamsForm params={cmd.params} value={params} onChange={setParams} settings={device.settings} state={live?.state} />}
-      <button
-        className="btn primary"
-        disabled={!command}
-        onClick={() =>
-          adminApi.command(id, command!, params).then(() => notice(`Sent ${cmd?.label ?? command}`), (err) => notice(err.message, true))
-        }
-      >
-        Send
-      </button>
+      <h3 className="section">Remote</h3>
+      <p className="help">Each button sends its command to this device straight away.</p>
+      {plain.length > 0 && (
+        <div className="test-keys">
+          {plain.map(([k, c]) => (
+            <button key={k} className={`btn${last === k ? " lit" : ""}`} onClick={() => send(k, {}, c.label ?? k)}>{c.label ?? k}</button>
+          ))}
+        </div>
+      )}
+      {lists.map(([k, c]) => {
+        const { name, param } = choices(c)!;
+        const values = param.values!;
+        const text = (v: string | number) => param.labels?.[String(v)] ?? keyName(v);
+        const button = (v: string | number, shown = text(v), cls = "") => (
+          <button key={String(v)} className={`btn ${cls}${last === `${k}=${v}` ? " lit" : ""}`} title={String(v)} onClick={() => send(k, { [name]: v }, `${c.label ?? k}: ${text(v)}`, `${k}=${v}`)}>{shown}</button>
+        );
+        const arrow = (dir: string) => values.find((v) => ARROW.exec(String(v))?.[1].toLowerCase() === dir);
+        const [up, down, left, right] = ["up", "down", "left", "right"].map(arrow);
+        const ok = values.find((v) => OK.test(String(v)));
+        const cross = up !== undefined && down !== undefined && left !== undefined && right !== undefined;
+        const rest = cross ? values.filter((v) => ![up, down, left, right, ok].includes(v)) : values;
+        return (
+          <div key={k}>
+            <h4 className="test-label">{c.label ?? k}</h4>
+            {cross && (
+              <div className="test-cross">
+                <span />{button(up!, "▲", "arrow")}<span />
+                {button(left!, "◀", "arrow")}{ok !== undefined ? button(ok, "OK") : <span />}{button(right!, "▶", "arrow")}
+                <span />{button(down!, "▼", "arrow")}<span />
+              </div>
+            )}
+            <div className="test-keys">{rest.map((v) => button(v))}</div>
+          </div>
+        );
+      })}
+      {forms.length > 0 && (
+        <>
+          <h4 className="test-label">Needs a value</h4>
+          <div className="test-keys">
+            {forms.map(([k, c]) => (
+              <button key={k} className={`btn${command === k ? " primary" : ""}`} onClick={() => { setCommand(command === k ? undefined : k); setParams({}); }}>{c.label ?? k}…</button>
+            ))}
+          </div>
+          {cmd && (
+            <div className="test-form">
+              <ParamsForm params={cmd.params} value={params} onChange={setParams} settings={device.settings} state={live?.state} />
+              <button className="btn primary" onClick={() => send(command!, params, cmd.label ?? command!)}>Send {cmd.label ?? command}</button>
+            </div>
+          )}
+        </>
+      )}
+      {!commands.length && <p className="muted">This device type has no commands.</p>}
 
       <h3 className="section">State</h3>
       <pre className="state">{Object.keys(live?.state ?? {}).length ? Object.entries(live!.state).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join("\n") : "(nothing reported yet)"}</pre>

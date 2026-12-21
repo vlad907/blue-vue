@@ -145,3 +145,13 @@ input.invalid { outline: 2px solid var(--bad); }
 /* The admin is denser than the touch panel: its buttons don't need touch height. */
 .admin .btn { min-height: 40px; padding: 9px 14px; }
 .admin .btn.small { min-height: 0; padding: 6px 10px; }
+
+/* The test remote: one button per command, sent on a press. */
+.test-keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; margin: 6px 0; }
+.test-keys .btn, .test-cross .btn { text-transform: capitalize; }
+.test-label { margin: 14px 0 4px; font-size: 14px; }
+.test-cross { display: grid; grid-template-columns: repeat(3, 58px); grid-auto-rows: 52px; gap: 6px; justify-content: center; margin: 8px 0 10px; }
+.test-cross .btn { padding: 0; font-size: 17px; }
+.admin .btn.lit, .btn.lit { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.test-form { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-top: 6px; }
+.test-form .btn { margin-top: 8px; }
