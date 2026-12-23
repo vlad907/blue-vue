@@ -37,6 +37,7 @@ export interface UiProfile {
   capabilities: {
     power?: { on: string; off: string; state?: string };
     tuner?: { tune: string; param: string; state?: string };
+    pictureFix?: { fix: string; state: string };
     layoutPresets?: { recall: string; param: string; optionsFrom?: string };
     [k: string]: unknown;
   };

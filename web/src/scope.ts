@@ -48,7 +48,7 @@ export interface Scope {
   zones: Zone[];
   /** Cable boxes and streaming boxes that are driven by remote: the room's own, then those shared by every room. */
   remotes: UiDevice[];
-  /** Anything else in the room that isn't part of a wall: a projector, a lone TV. */
+  /** Anything else in the room that isn't part of a wall: a projector, a lone TV, an encoder box whose picture can be fixed. */
   loose: UiDevice[];
 }
 
@@ -71,9 +71,11 @@ function build(ui: Ui, devices: Record<string, { state: Record<string, unknown> 
     canvases,
     zones,
     remotes: [...boxes.filter((d) => inRoom(d) && !d.everyRoom), ...boxes.filter((d) => d.everyRoom)],
-    loose: ui.devices.filter((d) => inRoom(d) && !inWall.has(d.id) && !d.touch?.hidden && ["display", "projector"].includes(category(d))),
+    loose: ui.devices.filter((d) => inRoom(d) && !inWall.has(d.id) && !d.touch?.hidden && (["display", "projector"].includes(category(d)) || isEncoder(ui, d))),
   };
 }
+
+const isEncoder = (ui: Ui, d: UiDevice) => !!ui.profiles[d.profile]?.capabilities.pictureFix;
 
 /** What the picked room (or the whole venue) holds. */
 export function useScope(): Scope {
@@ -88,7 +90,7 @@ export function useRooms() {
   return ui.rooms.filter((r) => {
     const s = build(ui, state.devices, r);
     // A room whose only equipment is a mosaic canvas (an ultrawide, an outside TV) counts too.
-    // A box shared by every room doesn't make one worth offering.
-    return s.walls.length > 0 || s.canvases.length > 0 || s.remotes.some((d) => !d.everyRoom) || s.loose.length > 0;
+    // A box shared by every room, or an encoder box in the rack, doesn't make one worth offering.
+    return s.walls.length > 0 || s.canvases.length > 0 || s.remotes.some((d) => !d.everyRoom) || s.loose.some((d) => !isEncoder(ui, d));
   });
 }

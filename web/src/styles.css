@@ -75,6 +75,9 @@ h3 { margin: 0; font-size: 17px; font-weight: 700; }
 h4 { margin: 0 0 8px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
 .hint { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 6px; opacity: .8; }
 .muted { color: var(--muted); font-size: 13px; }
+.wrapped { display: grid; gap: 10px; margin-bottom: 24px; }
+.wrapped-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 14px 18px; border-radius: var(--radius); background: rgba(251, 191, 36, .12); border: 1px solid rgba(251, 191, 36, .45); }
+.wrapped-row span { flex: 1 1 260px; }
 .empty { color: var(--muted); padding: 48px 0; text-align: center; }
 .err { color: #fca5a5; font-size: 13px; margin: 8px 0 0; word-break: break-word; }
 
