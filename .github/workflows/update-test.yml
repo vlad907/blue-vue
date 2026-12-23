@@ -7,9 +7,9 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     env:
-      OLD: e36db38
-      NOW: b76ca77
-      FIX: fff864bbce66598cef7e1d749522d737b10540ef
+      OLD: fff864b
+      NOW: fff864b
+      FIX: 23d6e43f41bcd312d10423c2d71c9853e36fcf5e
     steps:
       - shell: powershell
         run: |
@@ -35,9 +35,7 @@ jobs:
               $t = Join-Path $app $_.FullName.Substring($root.Length + 1)
               -not (Test-Path -LiteralPath $t) -or (Get-FileHash -LiteralPath $t).Hash -ne (Get-FileHash -LiteralPath $_.FullName).Hash }).FullName
           }
-          Install OLD; if ((Helper) -notmatch '"ready"') { throw "old package should work" }
-          Install NOW; if ((Helper) -notmatch 'incompatible') { throw "fault not reproduced" }
-          Write-Host "files left stale:"; Differ NOW
+          Install OLD; if ((Helper) -notmatch '"ready"') { throw "installed version should work" }
           # Data that must survive, and a Python from the install that is still running during the update
           Set-Content "$env:ProgramData\BlueVue\data\keep-me.txt" "x"
           $busy = Start-Process $py -ArgumentList '-c','"import zeroconf,time;time.sleep(900)"' -PassThru
@@ -46,6 +44,9 @@ jobs:
           $d = @(Differ FIX | Where-Object { $_ }); if ($d.Count) { throw "stale: $d" }
           if (-not (Test-Path "$env:ProgramData\BlueVue\data\keep-me.txt")) { throw "data lost" }
           Invoke-RestMethod http://127.0.0.1:3000/api/hello | ConvertTo-Json -Depth 4
+          $web = (Invoke-WebRequest http://127.0.0.1:3000/ -UseBasicParsing).Content; if ($web -notmatch "index-zn7ekAue.js") { throw "old panel" }
+          if ((Invoke-WebRequest http://127.0.0.1:3000/assets/index-zn7ekAue.js -UseBasicParsing).Content -notmatch "All rooms") { throw "no All rooms" }
+          if (-not (Select-String -Quiet everyRoom "$app\app\server.mjs")) { throw "old server" }
           & $py -c "import cyndilib, PIL; print('ndi imports ok')"; if ($LASTEXITCODE) { throw "ndi" }
           Install FIX; if ((Helper) -notmatch '"ready"') { throw "second install" }
           Write-Host "ALL PASSED"
