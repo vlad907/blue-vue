@@ -1,31 +1,34 @@
-name: Why an update can stop halfway
+name: Safer installer
 on:
   push:
     branches: [test-apple-tv-update]
 jobs:
-  diag:
+  t:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
       - shell: powershell
         run: |
-          foreach ($n in @{P="fff864b"},@{P="23d6e43"}) { $s=$n.P; curl.exe -sSL --fail -o "$s.zip" "https://github.com/vlad907/blue-vue/raw/$s/release/BlueVue-Server-0.1.0-win-x64.zip"; mkdir $s | Out-Null; tar -xf "$s.zip" -C $s }
+          $ErrorActionPreference = "Continue"
+          foreach ($s in "e36db38","b76ca77","23d6e43") { curl.exe -sSL --fail -o "$s.zip" "https://github.com/vlad907/blue-vue/raw/$s/release/BlueVue-Server-0.1.0-win-x64.zip"; mkdir $s | Out-Null; tar -xf "$s.zip" -C $s }
+          curl.exe -sSL --fail -o new.ps1 "https://raw.githubusercontent.com/vlad907/blue-vue/c8ad3aec20075469365a4e69f0c937aa2d5d1789/packaging/windows/install-server.ps1"
+          (Get-Content new.ps1) | Set-Content -Encoding ASCII 23d6e43\BlueVue-Server\install-server.ps1
           $app = "$env:ProgramFiles\BlueVue"; $data = "$env:ProgramData\BlueVue"
-          function Inst($s) { powershell -NoProfile -ExecutionPolicy Bypass -File "$s\BlueVue-Server\install-server.ps1" -InstallDir $app -DataDir $data 2>&1 | Select-Object -Last 12 | Out-String | Write-Host; Write-Host "exit $LASTEXITCODE" }
-          function State($l) { Write-Host "--- $l"; Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match "BlueVue" -and $_.ProcessId -ne $PID } | % { "$($_.Name) $($_.ProcessId) $($_.CommandLine)" }; "run-server.cmd: $(Test-Path "$app\run-server.cmd")  task: $((Get-ScheduledTask BlueVueServer).State)"; try { (Invoke-RestMethod http://127.0.0.1:3000/api/hello -TimeoutSec 3).app } catch { "NO ANSWER" } }
-          Inst fff864b; State "installed"
-          Write-Host "=== does stopping the task end the loop?"
-          Stop-ScheduledTask BlueVueServer
-          Get-Process node -ErrorAction SilentlyContinue | ? { $_.Path -like "$app*" } | Stop-Process -Force
-          foreach ($i in 1..4) { Start-Sleep 3; State "after stop $($i*3)s" }
-          Start-ScheduledTask BlueVueServer; Start-Sleep 5
-          Write-Host "=== the way the Update button runs it: a SYSTEM task"
-          "@echo off`r`npowershell -NoProfile -ExecutionPolicy Bypass -File `"$pwd\23d6e43\BlueVue-Server\install-server.ps1`" -InstallDir `"$app`" -DataDir `"$data`" > `"$data\logs\update.log`" 2>&1`r`n" | Set-Content -Encoding ASCII run-update.cmd
-          schtasks /Create /TN BlueVueUpdate /TR "cmd.exe /c `"$pwd\run-update.cmd`"" /SC ONCE /ST 00:00 /RU SYSTEM /RL HIGHEST /F; schtasks /Run /TN BlueVueUpdate
-          foreach ($i in 1..8) { Start-Sleep 5; if ((Get-ScheduledTask BlueVueUpdate).State -ne "Running") { break } }
-          Get-Content "$data\logs\update.log"; State "after SYSTEM update"
-          Write-Host "=== a file held open by another program"
-          $h = [IO.File]::Open("$app\runtime\python\python313.dll", "Open", "Read", "Read")
-          Inst 23d6e43; State "after locked update"
-          $h.Close(); Write-Host "=== recovery: installer again"; Inst 23d6e43; State "after recovery"
-          exit 0
+          function Inst($s) { $t = Get-Date; cmd /c "powershell -NoProfile -ExecutionPolicy Bypass -File $s\BlueVue-Server\install-server.ps1 -InstallDir `"$app`" -DataDir `"$data`" > out.txt 2>&1"; $script:rc = $LASTEXITCODE; Get-Content out.txt | Select-Object -First 9 | Write-Host; Write-Host "exit $rc, $([int]((Get-Date)-$t).TotalSeconds) s" }
+          function Up { for ($i=0; $i -lt 15; $i++) { try { if ((Invoke-RestMethod http://127.0.0.1:3000/api/hello -TimeoutSec 2).app) { return $true } } catch {}; Start-Sleep 1 }; $false }
+          function Helper { ("" | & "$app\runtime\python\python.exe" "$app\app\appletv\bluevue_atv.py" --storage "$env:TEMP\c.json" | Out-String).Trim() }
+          function Differ($n) { $root = (Resolve-Path "$n\BlueVue-Server").Path; @(Get-ChildItem $root -Recurse -File | ? { $t = Join-Path $app $_.FullName.Substring($root.Length + 1); -not (Test-Path -LiteralPath $t) -or (Get-FileHash -LiteralPath $t).Hash -ne (Get-FileHash -LiteralPath $_.FullName).Hash }).Count }
+          function Need($ok, $what) { if ($ok) { Write-Host "PASS $what" } else { Write-Host "FAIL $what"; $script:bad = 1 } }
+          $bad = 0
+          Inst e36db38; Inst b76ca77; Need ((Helper) -match "incompatible") "fault reproduced"
+          # measure how long the panel is really down
+          $job = Start-Job { $down = 0; $end = (Get-Date).AddSeconds(60); while ((Get-Date) -lt $end) { try { $null = Invoke-RestMethod http://127.0.0.1:3000/api/hello -TimeoutSec 1 } catch { $down++ }; Start-Sleep -Milliseconds 500 }; $down }
+          Start-Sleep 3; Inst 23d6e43; Need ($rc -eq 0) "installs"; Need ((Helper) -match '"ready"') "Apple TV helper works"; Need ((Differ 23d6e43) -eq 0) "every file matches the package"; Need (Up) "server up"
+          Write-Host "failed half-second checks while updating: $(Receive-Job $job -Wait)"
+          Write-Host "=== a needed file is locked by another program"
+          Inst b76ca77 | Out-Null
+          $f = "$app\app\server.mjs"; $h = [IO.File]::Open($f, "Open", "Read", "Read")
+          Inst 23d6e43; Need ($rc -ne 0) "reports the failure"; Need (Up) "server still up after a failed update"
+          $h.Close(); Inst 23d6e43; Need ($rc -eq 0) "installs once unlocked"; Need ((Differ 23d6e43) -eq 0) "every file matches"; Need (Up) "server up"
+          Remove-Item "$app" -Recurse -Force -ErrorAction SilentlyContinue
+          if ($bad) { exit 1 }; Write-Host "ALL PASSED"; exit 0
