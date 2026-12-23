@@ -177,13 +177,13 @@ test("admin: what the touch panel shows (menu items, canvases, walls, splits) is
     const touch = { walls: { main: { splits: ["single", "quad"] }, side: { hidden: true } } };
     const next = {
       ...site,
-      hiddenTabs: ["guide", "rooms"],
+      hiddenTabs: ["watch", "guide", "rooms"],
       devices: [...site.devices, { id: "canvas", name: "Canvas", profile: "mosaic-engine", settings: { host: "10.0.0.5" }, touch }],
     };
     const saved = await call("PUT", "/api/admin/site", { site: next, baseHash: hash });
     assert.equal(saved.status, 200);
     const ui = (await call("GET", "/api/ui")).json;
-    assert.deepEqual(ui.hiddenTabs, ["guide", "rooms"]);
+    assert.deepEqual(ui.hiddenTabs, ["watch", "guide", "rooms"]);
     assert.deepEqual(ui.devices.find((d: { id: string }) => d.id === "canvas").touch, touch);
 
     // A menu item that doesn't exist is refused rather than silently kept.

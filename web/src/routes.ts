@@ -9,7 +9,7 @@ const icon = (id: string) => TABS.find((t) => t.id === id)?.icon ?? "";
 
 export const PAGES = {
   home: { title: "Home", icon: "M4 11l8-6.5 8 6.5v8.500H4zM10 19.500v-5h4v5" },
-  watch: { title: "Watch", icon: "M3 5h18v12H3zM8 21h8M10 8.500v5l4.500-2.500z" },
+  watch: { title: "Watch", icon: icon("watch") },
   listen: { title: "Listen", icon: icon("audio") },
   scenes: { title: "Scenes", icon: icon("scenes") },
   walls: { title: "Video walls", icon: icon("walls") },
@@ -35,7 +35,7 @@ export const go = (page: PageId, rest = "") => {
 };
 
 /** The admin's menu ticks (Touch panel page) were made for tabs; each now hides the matching screen. */
-export const HIDDEN_BY: Partial<Record<PageId, string>> = { scenes: "scenes", walls: "walls", tvs: "tvs", devices: "rooms", listen: "audio", remote: "remote", watch: "remote", guide: "guide" };
+export const HIDDEN_BY: Partial<Record<PageId, string>> = { scenes: "scenes", walls: "walls", tvs: "tvs", devices: "rooms", listen: "audio", remote: "remote", watch: "watch", guide: "guide" };
 
 export const ICONS = {
   chevron: "M6 9l6 6 6-6",

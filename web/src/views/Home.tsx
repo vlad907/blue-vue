@@ -16,7 +16,7 @@ export function Home() {
   const hasGuide = ui.channels.length > 0 && ui.devices.some((d) => ui.profiles[d.profile]?.capabilities.tuner);
 
   const tiles = ([
-    ["watch", scope.canvases.length > 0 || scope.remotes.length > 0],
+    ["watch", scope.canvases.length > 0 || (scope.remotes.length > 0 && shown("remote"))],
     ["remote", scope.remotes.length > 0],
     ["listen", scope.zones.length > 0],
     ["walls", scope.canvases.length > 0],

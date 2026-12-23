@@ -28,7 +28,7 @@ export function Watch() {
     return groups.filter((g) => wallShown(canvas, g.id)).map((g) => ({ canvas, group: g.id, name: g.name ?? g.id }));
   });
   const target = picked ?? (targets.length === 1 ? targets[0] : undefined);
-  const remotes = scope.remotes;
+  const remotes = ui.hiddenTabs.includes("remote") ? [] : scope.remotes;
   const remoteList = (
     <TileGrid cols={balanced(remotes.length, most)}>
       {remotes.map((d) => <Pick key={d.id} name={d.name} note={d.everyRoom ? "All rooms" : ui.rooms.find((r) => r.id === d.room)?.name ?? ui.profiles[d.profile]?.name} onClick={() => go("remote", d.id)} />)}
