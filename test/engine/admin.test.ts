@@ -193,3 +193,20 @@ test("admin: what the touch panel shows (menu items, canvases, walls, splits) is
     await cleanup();
   }
 });
+
+test("admin: a box shared by every room keeps that choice, and the touch panel is told", async () => {
+  const { call, cleanup } = await setup();
+  try {
+    await call("POST", "/api/admin/setup", { password: "correct horse" });
+    const { site, hash } = (await call("GET", "/api/admin/site")).json;
+    const next = { ...site, devices: [...site.devices, { id: "apple1", name: "Apple1", profile: "apple-tv", everyRoom: true, settings: { host: "10.0.0.98" } }] };
+    assert.equal((await call("PUT", "/api/admin/site", { site: next, baseHash: hash })).status, 200);
+    const everyRoom = (list: { id: string; everyRoom?: boolean }[], id: string) => list.find((d) => d.id === id)?.everyRoom;
+    assert.equal(everyRoom((await call("GET", "/api/admin/site")).json.site.devices, "apple1"), true);
+    const { devices } = (await call("GET", "/api/ui")).json;
+    assert.equal(everyRoom(devices, "apple1"), true);
+    assert.equal(everyRoom(devices, site.devices[0].id), undefined);
+  } finally {
+    await cleanup();
+  }
+});

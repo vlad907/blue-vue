@@ -8,6 +8,7 @@ export interface SiteDevice {
   profile: string;
   location: string;
   room?: string;
+  everyRoom?: boolean;
   enabled: boolean;
   settings: Record<string, unknown>;
   preview?: { device: string; stream: string };

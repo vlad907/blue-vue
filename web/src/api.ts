@@ -50,6 +50,7 @@ export interface UiDevice {
   profile: string;
   location: string;
   room?: string;
+  everyRoom?: boolean; // a box whose remote is offered in every room
   settings: Record<string, unknown>;
   preview?: boolean; // an NDI stream of this device's picture is linked
   streams?: string[]; // mosaic canvas: the only NDI streams staff may choose from (absent: all)

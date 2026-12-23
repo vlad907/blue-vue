@@ -89,7 +89,7 @@ export async function buildServer({ cfg, state, engine, guide, network, ndi = ne
       scenes: site.scenes.map(({ id, name, description }) => ({ id, name, description })),
       channels: site.channels,
       agents: site.agents.map(({ id, name }) => ({ id, name })),
-      devices: site.devices.map(({ id, name, profile, location, room, settings, preview, streams, touch, sound, speakers }) => ({ id, name, profile, location, room, settings, preview: !!preview, streams, touch, sound, speakers })),
+      devices: site.devices.map(({ id, name, profile, location, room, everyRoom, settings, preview, streams, touch, sound, speakers }) => ({ id, name, profile, location, room, everyRoom, settings, preview: !!preview, streams, touch, sound, speakers })),
       profiles,
     };
   });

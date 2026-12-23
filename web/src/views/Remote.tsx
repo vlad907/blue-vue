@@ -17,7 +17,8 @@ export function Remote() {
   const every = ui.devices.filter((d) => ["tuner", "player"].includes(ui.profiles[d.profile]?.category ?? ""));
   // "#remote/box1" opens that box's remote, wherever it is; otherwise the room's own, last used first.
   const asked = every.find((d) => d.id === readRoute().rest);
-  const devices = scope.remotes.length ? scope.remotes : every;
+  // A room with no box of its own can reach them all.
+  const devices = scope.remotes.some((d) => !d.everyRoom) ? scope.remotes : every;
   const [chosen, setChosen] = useState(() => {
     try {
       return localStorage.getItem(LAST) ?? "";
@@ -41,7 +42,7 @@ export function Remote() {
   if (!device) return <p className="empty">No Apple TVs or cable boxes yet. Add them in the admin.</p>;
   const profile = ui.profiles[device.profile];
   const view = state.devices[device.id];
-  const roomName = (d: UiDevice) => ui.rooms.find((r) => r.id === d.room)?.name;
+  const roomName = (d: UiDevice) => d.everyRoom ? "All rooms" : ui.rooms.find((r) => r.id === d.room)?.name;
   const list = asked && !devices.includes(asked) ? [asked, ...devices] : devices;
   // The number pad is one tap away, so the arrows and the keys around them get the screen.
   const numbers = (profile?.controls ?? []).filter((c) => c.type === "keypad");

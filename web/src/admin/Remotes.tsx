@@ -72,7 +72,7 @@ export function Remotes() {
                 return (
                   <tr key={b.id}>
                     <td><b>{b.name}</b><div className="muted">{profiles[b.profile]?.name ?? b.profile}</div></td>
-                    <td>{roomName(b.room) || <span className="muted">none</span>}</td>
+                    <td>{(b.everyRoom ? "All rooms" : roomName(b.room)) || <span className="muted">none</span>}</td>
                     <td>
                       <Pick
                         value={chosen}

@@ -46,7 +46,7 @@ export interface Scope {
   canvases: UiDevice[];
   /** Audio zones tied to those canvases (every zone, for the venue). */
   zones: Zone[];
-  /** Cable boxes and streaming boxes that are driven by remote. */
+  /** Cable boxes and streaming boxes that are driven by remote: the room's own, then those shared by every room. */
   remotes: UiDevice[];
   /** Anything else in the room that isn't part of a wall: a projector, a lone TV. */
   loose: UiDevice[];
@@ -62,6 +62,7 @@ function build(ui: Ui, devices: Record<string, { state: Record<string, unknown> 
   const canvases = room ? onPanel.filter((c) => c.room === room.id || walls.some((w) => w.mosaic?.device === c.id)) : onPanel;
   const everyZone = audioDevices(ui).flatMap((d) => zonesOf(ui, d, devices[d.id]?.state ?? {}));
   const zones = room ? everyZone.filter((z) => canvases.some((c) => isSpeaker(c, z))) : everyZone;
+  const boxes = ui.devices.filter((d) => ["tuner", "player"].includes(category(d)));
   const inWall = new Set(allWalls.flatMap((g) => g.devices));
   return {
     room,
@@ -69,7 +70,7 @@ function build(ui: Ui, devices: Record<string, { state: Record<string, unknown> 
     walls,
     canvases,
     zones,
-    remotes: ui.devices.filter((d) => inRoom(d) && ["tuner", "player"].includes(category(d))),
+    remotes: [...boxes.filter((d) => inRoom(d) && !d.everyRoom), ...boxes.filter((d) => d.everyRoom)],
     loose: ui.devices.filter((d) => inRoom(d) && !inWall.has(d.id) && !d.touch?.hidden && ["display", "projector"].includes(category(d))),
   };
 }
@@ -87,6 +88,7 @@ export function useRooms() {
   return ui.rooms.filter((r) => {
     const s = build(ui, state.devices, r);
     // A room whose only equipment is a mosaic canvas (an ultrawide, an outside TV) counts too.
-    return s.walls.length > 0 || s.canvases.length > 0 || s.remotes.length > 0 || s.loose.length > 0;
+    // A box shared by every room doesn't make one worth offering.
+    return s.walls.length > 0 || s.canvases.length > 0 || s.remotes.some((d) => !d.everyRoom) || s.loose.length > 0;
   });
 }

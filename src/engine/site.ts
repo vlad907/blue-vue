@@ -16,6 +16,8 @@ const DeviceSchema = z.object({
   // "server" or the id of a wall agent the device is reached through.
   location: z.string().default("server"),
   room: z.string().optional(),
+  // A cable box or streaming box staff can drive from every room; `room` is then left out.
+  everyRoom: z.boolean().optional(),
   enabled: z.boolean().default(true),
   settings: z.record(z.unknown()).default({}),
   // The NDI stream that carries this device's picture (its HDMI output into an encoder box),

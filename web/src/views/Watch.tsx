@@ -31,7 +31,7 @@ export function Watch() {
   const remotes = scope.remotes;
   const remoteList = (
     <TileGrid cols={balanced(remotes.length, most)}>
-      {remotes.map((d) => <Pick key={d.id} name={d.name} note={ui.rooms.find((r) => r.id === d.room)?.name ?? ui.profiles[d.profile]?.name} onClick={() => go("remote", d.id)} />)}
+      {remotes.map((d) => <Pick key={d.id} name={d.name} note={d.everyRoom ? "All rooms" : ui.rooms.find((r) => r.id === d.room)?.name ?? ui.profiles[d.profile]?.name} onClick={() => go("remote", d.id)} />)}
     </TileGrid>
   );
 

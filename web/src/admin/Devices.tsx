@@ -21,6 +21,9 @@ export function removeDevices(s: Site, ids: string[]): Site {
   return s;
 }
 
+/** The Room choice for a box every room can drive. Room ids can't hold a "*". */
+const ALL_ROOMS = "*";
+
 export function Devices() {
   const { site, update, profiles, dirty } = useDraft();
   const state = useLive();
@@ -80,7 +83,7 @@ export function Devices() {
         {chosen.length > 0 && (
           <div className="row-tight bulkbar">
             <b>{chosen.length} selected</b>
-            <select value="" onChange={(e) => { const room = e.target.value === "__none__" ? undefined : e.target.value; update((s) => { for (const d of s.devices) if (picked.has(d.id)) d.room = room; return s; }); }}>
+            <select value="" onChange={(e) => { const room = e.target.value === "__none__" ? undefined : e.target.value; update((s) => { for (const d of s.devices) if (picked.has(d.id)) { d.room = room; delete d.everyRoom; } return s; }); }}>
               <option value="" disabled>Move to room…</option>
               <option value="__none__">No room</option>
               {site.rooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
@@ -111,7 +114,7 @@ export function Devices() {
                   <td><b>{d.name}</b><div className="muted">{d.id}</div></td>
                   <td>{profiles[d.profile]?.name ?? <span className="bad-text">{d.profile} (missing)</span>}</td>
                   <td>{agentName(d.location)}</td>
-                  <td>{roomName(d.room)}</td>
+                  <td>{d.everyRoom ? "All rooms" : roomName(d.room)}</td>
                   <td><span className={`pill ${cls}`} title={status}>{status.length > 28 ? status.slice(0, 28) + "…" : status}</span></td>
                   <td className="actions">
                     <button className="btn small" onClick={() => setEditing(d.id)}>Edit</button>
@@ -174,6 +177,7 @@ function DeviceEditor({ device, onClose, onSave, onDelete }: { device?: SiteDevi
   );
 
   const missingRequired = profile?.settings.filter((f) => f.required && (d.settings[f.key] ?? f.default) === undefined).map((f) => f.label) ?? [];
+  const isBox = !!profile && ["tuner", "player"].includes(profile.category);
   const canApply = d.name.trim() && d.profile && profile && !missingRequired.length;
 
   return (
@@ -190,18 +194,23 @@ function DeviceEditor({ device, onClose, onSave, onDelete }: { device?: SiteDevi
           <Text value={d.id} disabled={!isNew} onChange={(id) => setD({ ...d, id: slugify(id, taken) })} />
         </Field>
         <Field label="Device type" required help={profile?.description}>
-          <Pick value={d.profile || undefined} options={profileOptions} onChange={(p) => setD({ ...d, profile: p, settings: defaultSettings(profiles[p].settings, d.settings) })} />
+          <Pick value={d.profile || undefined} options={profileOptions} onChange={(p) => setD({ ...d, profile: p, everyRoom: ["tuner", "player"].includes(profiles[p].category) ? d.everyRoom : undefined, settings: defaultSettings(profiles[p].settings, d.settings) })} />
         </Field>
         <Field label="Reached from" help="A wall PC reaches devices on its own network, iTach and COM ports.">
           <Pick value={d.location} options={[{ value: "server", label: "Control server" }, ...site.agents.map((a) => ({ value: a.id, label: a.name }))]} onChange={(location) => setD({ ...d, location })} />
         </Field>
-        <Field label="Room">
-          <Pick value={d.room} empty="No room" options={site.rooms.map((r) => ({ value: r.id, label: r.name }))} onChange={(room) => setD({ ...d, room: room || undefined })} />
+        <Field label="Room" help={isBox ? "All rooms: the touch panel offers this box's remote in every room, beside the room's own boxes." : undefined}>
+          <Pick
+            value={isBox && d.everyRoom ? ALL_ROOMS : d.room}
+            empty="No room"
+            options={[...(isBox ? [{ value: ALL_ROOMS, label: "All rooms" }] : []), ...site.rooms.map((r) => ({ value: r.id, label: r.name }))]}
+            onChange={(room) => setD({ ...d, room: room === ALL_ROOMS ? undefined : room || undefined, everyRoom: room === ALL_ROOMS || undefined })}
+          />
         </Field>
         <Check value={d.enabled} onChange={(enabled) => setD({ ...d, enabled })} label="Enabled" />
       </div>
 
-      {profile && ["tuner", "player"].includes(profile.category) && <PreviewLink device={d} onChange={(preview) => setD({ ...d, preview })} />}
+      {isBox && <PreviewLink device={d} onChange={(preview) => setD({ ...d, preview })} />}
 
       {profile && (
         <>
