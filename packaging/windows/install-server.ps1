@@ -52,6 +52,22 @@ if ($owner) {
     Write-Host "Port $taken is used by $owner, so Blue Vue will use port $Port." -ForegroundColor Yellow
 }
 
+# Robocopy skips a file whose size and date match. Python packages carry fixed dates, so two releases
+# of a file can match and still differ inside, which mixes versions. Those are found by content here,
+# while the old server still runs, and written again below.
+$from = (Resolve-Path $src).Path.TrimEnd("\")
+$replace = $from -ne $InstallDir.TrimEnd("\")
+$missed = @()
+if ($replace -and (Test-Path $InstallDir)) {
+    Write-Host "Comparing with the installed version..."
+    $missed = @(foreach ($file in Get-ChildItem $from -Recurse -File -Force) {
+        $rel = $file.FullName.Substring($from.Length + 1)
+        $old = Get-Item -LiteralPath (Join-Path $InstallDir $rel) -Force -ErrorAction SilentlyContinue
+        if ($old -and $old.Length -eq $file.Length -and [Math]::Abs(($old.LastWriteTimeUtc - $file.LastWriteTimeUtc).TotalSeconds) -le 2 -and
+            (Get-FileHash -LiteralPath $old.FullName).Hash -ne (Get-FileHash -LiteralPath $file.FullName).Hash) { $rel }
+    })
+}
+
 # Stop the running server before replacing its files.
 if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
     Write-Host "Stopping the running server..."
@@ -63,14 +79,24 @@ Get-CimInstance Win32_Process -Filter "Name = 'node.exe' OR Name = 'python.exe'"
 Start-Sleep -Seconds 1
 
 # Program files: replaced on every install.
-if ((Resolve-Path $src).Path.TrimEnd("\") -ne $InstallDir.TrimEnd("\")) {
+if ($replace) {
     Write-Host "Copying program files to $InstallDir..."
-    New-Item -ItemType Directory -Force $InstallDir | Out-Null
-    robocopy $src $InstallDir /MIR /R:10 /W:2 /NFL /NDL /NJH /NJS /NP | Out-Null
-    if ($LASTEXITCODE -ge 8) { throw "Copying files failed (robocopy exit $LASTEXITCODE)" }
-    # Robocopy skips a file whose size and date match. Python packages carry fixed dates, so two releases
-    # of a file can match and still differ inside, which mixes versions. Write every file again.
-    Copy-Item (Join-Path $src "*") $InstallDir -Recurse -Force
+    try {
+        New-Item -ItemType Directory -Force $InstallDir | Out-Null
+        # run-server.cmd isn't in the package; it's kept so the server can start again if the copying fails.
+        robocopy $src $InstallDir /MIR /XF (Join-Path $InstallDir "run-server.cmd") /R:10 /W:2 /NFL /NDL /NJH /NJS /NP | Out-Null
+        if ($LASTEXITCODE -ge 8) { throw "Copying files failed (robocopy exit $LASTEXITCODE)" }
+        foreach ($rel in $missed) {
+            for ($try = 1; ; $try++) {
+                try { Copy-Item -LiteralPath (Join-Path $from $rel) (Join-Path $InstallDir $rel) -Force; break }
+                catch { if ($try -ge 10) { throw }; Start-Sleep -Seconds 2 }
+            }
+        }
+    } catch {
+        # Leave a server running rather than none, then say what went wrong.
+        Start-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+        throw
+    }
 }
 
 # Data: kept across updates. It holds the admin password hash, the site, the
