@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,7 +9,7 @@ import { EXAMPLE_SITE, ensureSite } from "../../src/engine/bootstrap.ts";
 import { startEngine } from "../../src/engine/index.ts";
 import { GracenoteGuide } from "../../src/guide/gracenote.ts";
 import { NdiReader } from "../../src/ndi/receiver.ts";
-import { buildServer } from "../../src/server.ts";
+import { WEB_DIST, buildServer } from "../../src/server.ts";
 import { StateStore } from "../../src/state.ts";
 
 test("first run creates the site from the example; the API serves the panel and hides agent tokens", async () => {
@@ -175,6 +175,31 @@ test("a machine that can't read NDI asks the mosaic engine for the picture inste
     await app.close();
     engine.stop();
     fake.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the panel's page is always sent whole, so a browser never keeps one whose files are gone", { skip: !existsSync(join(WEB_DIST, "index.html")) && "needs npm run build" }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), "bv-server-"));
+  const configFile = join(dir, "system.json");
+  writeFileSync(configFile, JSON.stringify({ simulate: true, guide: { enabled: false } }));
+  const cfg = { ...ConfigSchema.parse({ simulate: true, dataDir: join(dir, "data"), guide: { enabled: false } }), file: configFile };
+  ensureSite(cfg.dataDir, cfg.file);
+  const state = new StateStore();
+  const engine = startEngine(cfg.dataDir, state, true);
+  const app = await buildServer({ cfg, state, engine, guide: new GracenoteGuide(cfg, state, () => engine.site().channels) });
+  try {
+    for (const url of ["/", "/index.html", "/admin", "/admin/devices"]) {
+      const res = await app.inject({ url, headers: { "if-none-match": "*", "if-modified-since": new Date(Date.now() + 864e5).toUTCString() } });
+      assert.equal(res.statusCode, 200, url);
+      assert.equal(res.headers["cache-control"], "no-store", url);
+      assert.equal(res.headers.etag, undefined, url);
+      const script = /assets\/index-[^"]+\.js/.exec(res.body)?.[0];
+      assert.equal((await app.inject({ url: `/${script}` })).statusCode, 200, url);
+    }
+  } finally {
+    await app.close();
+    engine.stop();
     rmSync(dir, { recursive: true, force: true });
   }
 });

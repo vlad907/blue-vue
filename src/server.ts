@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import Fastify, { type FastifyReply } from "fastify";
 import fastifyStatic from "@fastify/static";
@@ -43,10 +43,13 @@ export async function buildServer({ cfg, state, engine, guide, network, ndi = ne
   await app.register(fastifyWebsocket);
 
   if (existsSync(WEB_DIST)) {
-    await app.register(fastifyStatic, { root: WEB_DIST });
+    // The page names its script and styles by content, so it must never be an old copy: after an
+    // update those files are gone and the panel would stay blank. Browsers get it whole every time
+    // (its date and size can match the last version's, so "not modified" can't be trusted).
+    await app.register(fastifyStatic, { root: WEB_DIST, index: false });
+    const page = (_req: unknown, reply: FastifyReply) => reply.type("text/html; charset=utf-8").header("cache-control", "no-store").send(readFileSync(join(WEB_DIST, "index.html")));
     // The admin is the same single-page app, opened at /admin.
-    app.get("/admin", (_req, reply) => reply.sendFile("index.html"));
-    app.get("/admin/*", (_req, reply) => reply.sendFile("index.html"));
+    for (const path of ["/", "/index.html", "/admin", "/admin/*"]) app.get(path, page);
   } else {
     app.get("/", async (_req, reply) =>
       reply.type("text/html").send("<p>The touch panel hasn't been built yet. Run <code>npm run build</code>, or <code>npm run dev:web</code> while developing.</p>"),
