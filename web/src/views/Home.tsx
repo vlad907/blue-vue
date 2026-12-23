@@ -17,6 +17,7 @@ export function Home() {
 
   const tiles = ([
     ["watch", scope.canvases.length > 0 || scope.remotes.length > 0],
+    ["remote", scope.remotes.length > 0],
     ["listen", scope.zones.length > 0],
     ["walls", scope.canvases.length > 0],
     ["tvs", scope.walls.length > 0],
