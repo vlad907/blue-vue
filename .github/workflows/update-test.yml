@@ -1,0 +1,51 @@
+name: Update over an old install
+on:
+  push:
+    branches: [test-apple-tv-update]
+jobs:
+  update:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      OLD: e36db38
+      NOW: b76ca77
+      FIX: e667ca8a1b5303918f0ffeda581044afd778c9dd
+    steps:
+      - shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          foreach ($n in "OLD","NOW","FIX") {
+            $sha = [Environment]::GetEnvironmentVariable($n)
+            curl.exe -sSL --fail -o "$n.zip" "https://github.com/vlad907/blue-vue/raw/$sha/release/BlueVue-Server-0.1.0-win-x64.zip"
+            if ($LASTEXITCODE) { throw "download $n" }
+            mkdir $n | Out-Null; tar -xf "$n.zip" -C $n
+          }
+          $app = "$env:ProgramFiles\BlueVue"; $py = "$app\runtime\python\python.exe"; $atv = "$app\app\appletv\bluevue_atv.py"
+          function Install($n) {
+            Write-Host "=== install $n"
+            $t = Get-Date
+            powershell -NoProfile -ExecutionPolicy Bypass -File "$n\BlueVue-Server\install-server.ps1" -InstallDir $app -DataDir "$env:ProgramData\BlueVue"
+            if ($LASTEXITCODE) { throw "installer $n exit $LASTEXITCODE" }
+            Write-Host "took $([int]((Get-Date) - $t).TotalSeconds) s"
+          }
+          function Helper { $o = ("" | & $py $atv --storage "$env:TEMP\c.json" 2>&1 | Out-String).Trim(); Write-Host "helper: $o"; $o }
+          function Differ($n) {
+            $root = (Resolve-Path "$n\BlueVue-Server").Path
+            @(Get-ChildItem $root -Recurse -File | Where-Object {
+              $t = Join-Path $app $_.FullName.Substring($root.Length + 1)
+              -not (Test-Path -LiteralPath $t) -or (Get-FileHash -LiteralPath $t).Hash -ne (Get-FileHash -LiteralPath $_.FullName).Hash }).FullName
+          }
+          Install OLD; if ((Helper) -notmatch '"ready"') { throw "old package should work" }
+          Install NOW; if ((Helper) -notmatch 'incompatible') { throw "fault not reproduced" }
+          Write-Host "files left stale:"; Differ NOW
+          # Data that must survive, and a Python from the install that is still running during the update
+          Set-Content "$env:ProgramData\BlueVue\data\keep-me.txt" "x"
+          $busy = Start-Process $py -ArgumentList '-c','"import zeroconf,time;time.sleep(900)"' -PassThru
+          Start-Sleep 3; if ($busy.HasExited) { throw "busy python didn't stay up" }
+          Install FIX; if ((Helper) -notmatch '"ready"') { throw "fix didn't work" }
+          $d = @(Differ FIX | Where-Object { $_ }); if ($d.Count) { throw "stale: $d" }
+          if (-not (Test-Path "$env:ProgramData\BlueVue\data\keep-me.txt")) { throw "data lost" }
+          Invoke-RestMethod http://127.0.0.1:3000/api/hello | ConvertTo-Json -Depth 4
+          & $py -c "import cyndilib, PIL; print('ndi imports ok')"; if ($LASTEXITCODE) { throw "ndi" }
+          Install FIX; if ((Helper) -notmatch '"ready"') { throw "second install" }
+          Write-Host "ALL PASSED"
