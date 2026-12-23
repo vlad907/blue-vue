@@ -10,7 +10,7 @@ jobs:
       - shell: powershell
         run: |
           $ErrorActionPreference = "Continue"
-          foreach ($s in "e36db38","b76ca77","23d6e43","d81f5912daa5acbbd346dc9eca5ea15ca85c9609") { curl.exe -sSL --fail -o "$s.zip" "https://github.com/vlad907/blue-vue/raw/$s/release/BlueVue-Server-0.1.0-win-x64.zip"; mkdir $s | Out-Null; tar -xf "$s.zip" -C $s }
+          foreach ($s in "e36db38","b76ca77","23d6e43","0513a9e2fef90de8d023411e4e8361f9d8234c71") { curl.exe -sSL --fail -o "$s.zip" "https://github.com/vlad907/blue-vue/raw/$s/release/BlueVue-Server-0.1.0-win-x64.zip"; mkdir $s | Out-Null; tar -xf "$s.zip" -C $s }
           $app = "$env:ProgramFiles\BlueVue"; $data = "$env:ProgramData\BlueVue"
           function Inst($s) { $t = Get-Date; cmd /c "powershell -NoProfile -ExecutionPolicy Bypass -File $s\BlueVue-Server\install-server.ps1 -InstallDir `"$app`" -DataDir `"$data`" > out.txt 2>&1"; $script:rc = $LASTEXITCODE; Get-Content out.txt | Select-Object -First 9 | Write-Host; Write-Host "exit $rc, $([int]((Get-Date)-$t).TotalSeconds) s" }
           function Up { for ($i=0; $i -lt 15; $i++) { try { if ((Invoke-RestMethod http://127.0.0.1:3000/api/hello -TimeoutSec 2).app) { return $true } } catch {}; Start-Sleep 1 }; $false }
@@ -21,13 +21,13 @@ jobs:
           Inst e36db38; Inst b76ca77; Need ((Helper) -match "incompatible") "fault reproduced"
           # measure how long the panel is really down
           $job = Start-Job { $down = 0; $end = (Get-Date).AddSeconds(60); while ((Get-Date) -lt $end) { try { $null = Invoke-RestMethod http://127.0.0.1:3000/api/hello -TimeoutSec 1 } catch { $down++ }; Start-Sleep -Milliseconds 500 }; $down }
-          Start-Sleep 3; Inst d81f5912daa5acbbd346dc9eca5ea15ca85c9609; Need ($rc -eq 0) "installs"; Need ((Helper) -match '"ready"') "Apple TV helper works"; Need ((Differ d81f5912daa5acbbd346dc9eca5ea15ca85c9609) -eq 0) "every file matches the package"; Need (Up) "server up"
+          Start-Sleep 3; Inst 0513a9e2fef90de8d023411e4e8361f9d8234c71; Need ($rc -eq 0) "installs"; Need ((Helper) -match '"ready"') "Apple TV helper works"; Need ((Differ 0513a9e2fef90de8d023411e4e8361f9d8234c71) -eq 0) "every file matches the package"; Need (Up) "server up"
           Write-Host "failed half-second checks while updating: $(Receive-Job $job -Wait)"
           Write-Host "=== a needed file is locked by another program"
           Inst 23d6e43
           $f = "$app\app\server.mjs"; $h = [IO.File]::Open($f, "Open", "Read", "Read")
-          Inst d81f5912daa5acbbd346dc9eca5ea15ca85c9609; Need ($rc -ne 0) "reports the failure"; Need (Up) "server still up after a failed update"
-          $h.Close(); Inst d81f5912daa5acbbd346dc9eca5ea15ca85c9609; Need ($rc -eq 0) "installs once unlocked"; Need ((Differ d81f5912daa5acbbd346dc9eca5ea15ca85c9609) -eq 0) "every file matches"; Need (Up) "server up"
+          Inst 0513a9e2fef90de8d023411e4e8361f9d8234c71; Need ($rc -ne 0) "reports the failure"; Need (Up) "server still up after a failed update"
+          $h.Close(); Inst 0513a9e2fef90de8d023411e4e8361f9d8234c71; Need ($rc -eq 0) "installs once unlocked"; Need ((Differ 0513a9e2fef90de8d023411e4e8361f9d8234c71) -eq 0) "every file matches"; Need (Up) "server up"
           $r = Invoke-WebRequest http://127.0.0.1:3000/ -UseBasicParsing -Headers @{"If-None-Match"='W/"233-19b41f7b980"'}; Need ($r.StatusCode -eq 200 -and $r.Headers["Cache-Control"] -eq "no-store") "page always sent whole"
           $js = [regex]::Match($r.Content, "assets/index-[^`"]+\.js").Value; Need ((Invoke-WebRequest "http://127.0.0.1:3000/$js" -UseBasicParsing).StatusCode -eq 200) "its script is there ($js)"
           Remove-Item "$app" -Recurse -Force -ErrorAction SilentlyContinue
