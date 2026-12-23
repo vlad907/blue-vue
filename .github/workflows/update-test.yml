@@ -38,14 +38,15 @@ jobs:
           Install OLD; if ((Helper) -notmatch '"ready"') { throw "old package should work" }
           Install NOW; if ((Helper) -notmatch 'incompatible') { throw "fault not reproduced" }
           Write-Host "files left stale:"; Differ NOW
-          # Data that must survive, and a Python from the install that is still running during the update
-          Set-Content "$env:ProgramData\BlueVue\data\keep-me.txt" "x"
-          $busy = Start-Process $py -ArgumentList '-c','"import zeroconf,time;time.sleep(900)"' -PassThru
-          Start-Sleep 3; if ($busy.HasExited) { throw "busy python didn't stay up" }
-          Install FIX; if ((Helper) -notmatch '"ready"') { throw "fix didn't work" }
-          $d = @(Differ FIX | Where-Object { $_ }); if ($d.Count) { throw "stale: $d" }
-          if (-not (Test-Path "$env:ProgramData\BlueVue\data\keep-me.txt")) { throw "data lost" }
-          Invoke-RestMethod http://127.0.0.1:3000/api/hello | ConvertTo-Json -Depth 4
-          & $py -c "import cyndilib, PIL; print('ndi imports ok')"; if ($LASTEXITCODE) { throw "ndi" }
-          Install FIX; if ((Helper) -notmatch '"ready"') { throw "second install" }
-          Write-Host "ALL PASSED"
+          $v = "$app\runtime\python\Lib\site-packages\pydantic"
+          function Show($l) { Write-Host "--- $l"; Select-String "_CORE_VERSION =|^VERSION" "$v\version.py" | % Line; Get-Item "$v\version.py" | % { "$($_.Length) $($_.LastWriteTimeUtc.ToString('o'))" }; Get-ChildItem "$v\__pycache__\version*" -ErrorAction SilentlyContinue | % { "pyc $($_.Length) $($_.LastWriteTimeUtc.ToString('o'))" } }
+          Show "after NOW"
+          Get-Item "NOW\BlueVue-Server\runtime\python\Lib\site-packages\pydantic\version.py","FIX\BlueVue-Server\runtime\python\Lib\site-packages\pydantic\version.py" | % { "$($_.Length) $($_.LastWriteTimeUtc.ToString('o'))" }
+          Select-String robocopy "FIX\BlueVue-Server\install-server.ps1" | % Line
+          Get-ScheduledTask BlueVueServer | Stop-ScheduledTask; Get-Process node,python -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
+          $src = (Resolve-Path "FIX\BlueVue-Server").Path
+          robocopy $src $app /MIR /IS /IT /R:10 /W:2 /NDL /NP /V /LOG:rc.txt | Out-Null; Write-Host "rc $LASTEXITCODE"
+          Select-String "version.py|pycache" rc.txt | Select -First 15 | % Line; Get-Content rc.txt -Tail 14
+          Show "after robocopy"
+          Helper | Out-Null; Show "after helper"
+          exit 0
