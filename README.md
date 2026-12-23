@@ -4,7 +4,7 @@ A touch-panel control system for venues: video walls of TVs, Xfinity boxes with 
 
 Every device is described by a **profile**: a YAML file listing its commands, how to read its state, and which controls to show. The touch panel builds itself from those profiles. Adding a new kind of device means writing a profile, not code (see [docs/profiles.md](docs/profiles.md)).
 
-Built-in profiles: the mosaic engine (video wall content), AtlasIED Atmosphere, Xfinity box (IR via iTach), Roku TV (any brand), Fire TV, Apple TV (network, with a pairing code), TCL Google TV (Android TV Remote pairing, or ADB), generic IR TV, and any PJLink projector. New device types are made in the admin's **Device types** editor, with no code.
+Built-in profiles: the mosaic engine (video wall content), AtlasIED Atmosphere, Xfinity box (IR via iTach), Roku TV (any brand), Fire TV, Apple TV (network, with a pairing code), TCL Google TV (Android TV Remote pairing, or ADB), generic IR TV, ZowieBox encoder (Fix picture and Restart box), and any PJLink projector. New device types are made in the admin's **Device types** editor, with no code.
 
 ## How it fits together
 

@@ -5,6 +5,7 @@ import { GracenoteGuide } from "./guide/gracenote.ts";
 import { InterfaceListener } from "./listen.ts";
 import { buildServer } from "./server.ts";
 import { StateStore } from "./state.ts";
+import { WrapWatch } from "./watch/wrap-watch.ts";
 
 // Secrets (GRACENOTE_API_KEY) can live in a .env file next to package.json.
 try {
@@ -19,6 +20,8 @@ ensureSite(cfg.dataDir, cfg.file);
 const engine = startEngine(cfg.dataDir, state, cfg.simulate);
 const guide = new GracenoteGuide(cfg, state, () => engine.site().channels);
 guide.start();
+const watch = new WrapWatch(engine);
+watch.start();
 
 let listener: InterfaceListener | undefined;
 const app = await buildServer({ cfg, state, engine, guide, network: () => listener });
@@ -30,6 +33,7 @@ console.log(`[server] ${engine.site().name} control panel at http://localhost:${
 
 for (const sig of ["SIGINT", "SIGTERM"] as const) {
   process.on(sig, async () => {
+    watch.stop();
     engine.stop();
     guide.stop();
     listener?.close();

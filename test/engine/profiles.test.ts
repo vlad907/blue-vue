@@ -971,6 +971,100 @@ test("a screen outside any wall is made a wall of its own by the engine, and goe
   }
 });
 
+// A pretend ZowieBox: answers like Zowietek's API document, and keeps every write.
+async function fakeZowieBox(size = { width: 1920, height: 1080 }) {
+  const stream = (venc_chnid: number, desc: string, extra: object) => ({
+    followVI: 0, venc_chnid, codec: { selected_id: 1, codec_list: ["H.264", "H.265", "MJPEG"] }, bitrate: 16000000, framerate: 60, keyinterval: 60, rotate: { selected_id: 0 }, ...extra, stream_id: venc_chnid, desc,
+  });
+  const box = {
+    venc: [stream(0, "main", size), stream(1, "sub", { width: 640, height: 360 }), stream(2, "snapshot", { width: 1920, height: 1080 })] as Record<string, unknown>[],
+    writes: [] as { url: string; body: any }[],
+    status: "00000",
+    port: 0,
+    close: () => server.close(),
+  };
+  const server = createHttpServer((req, res) => {
+    let text = "";
+    req.on("data", (c) => (text += c));
+    req.on("end", () => {
+      const body = JSON.parse(text);
+      let reply: object = { status: box.status, rsp: box.status === "00000" ? "succeed" : "failed" };
+      if (req.url!.includes("getinfo")) {
+        reply = body.group === "all" ? { status: "00000", rsp: "succeed", all: { venc: box.venc?.map((v) => (v.venc_chnid === 2 ? v : { ...v, real_bitrate: 7500000 })) } } : { status: "00000", rsp: "succeed", data: { hdmi_signal: 1, desc: "1080p60" } };
+      } else {
+        box.writes.push({ url: req.url!, body });
+        // A real encoder may change its bitrate with its size; what goes back must be the first reading.
+        if (body.group === "venc" && box.status === "00000") box.venc = body.venc.map((v: any) => (v.width === 1280 ? { ...v, bitrate: 4000000 } : v));
+      }
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify(reply));
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  box.port = (server.address() as { port: number }).port;
+  return box;
+}
+const zowieBox = (port: number, normalSize: string) => site({ devices: [{ id: "box", name: "BOX3", profile: "zowiebox", settings: { host: "127.0.0.1", port, normalSize, pauseSeconds: 0 } }] });
+
+test("ZowieBox: Fix picture goes to 720 and back, and every other setting of the box stays as it was", async () => {
+  const box = await fakeZowieBox();
+  const { manager, state, cleanup } = setup();
+  try {
+    const before = structuredClone(box.venc);
+    manager.apply(zowieBox(box.port, "1920x1080"));
+    await manager.execute("box", "fix_picture");
+    assert.equal(box.writes.length, 2);
+    assert.equal(box.writes[0].url, "/video?option=setinfo&login_check_flag=1");
+    assert.deepEqual(box.writes[0].body, { group: "venc", venc: before.map((v) => (v.venc_chnid === 0 ? { ...v, width: 1280, height: 720 } : v)) });
+    assert.deepEqual(box.writes[1].body, { group: "venc", venc: before });
+    assert.deepEqual(box.venc, before);
+    assert.equal(state.state.devices.box.state.size, "1920x1080");
+    assert.equal(state.state.devices.box.state.input, "1080p60");
+    assert.equal(state.state.devices.box.state.answer, "OK");
+  } finally {
+    cleanup();
+    box.close();
+  }
+});
+
+test("ZowieBox: pressing Fix picture twice, or on a box left on 720, still ends on the normal size", async () => {
+  const box = await fakeZowieBox({ width: 1280, height: 720 });
+  const { manager, cleanup } = setup();
+  try {
+    manager.apply(zowieBox(box.port, "3840x2160"));
+    await Promise.all([manager.execute("box", "fix_picture"), manager.execute("box", "fix_picture")]);
+    assert.deepEqual([box.venc[0].width, box.venc[0].height], [3840, 2160]);
+    box.venc[0] = { ...box.venc[0], width: 1280, height: 720 };
+    await manager.execute("box", "normal_size");
+    assert.deepEqual([box.venc[0].width, box.venc[0].height], [3840, 2160]);
+  } finally {
+    cleanup();
+    box.close();
+  }
+});
+
+test("ZowieBox: nothing is written when the settings can't be read, a refusal is shown, and Restart box sends Zowietek's command", async () => {
+  const box = await fakeZowieBox();
+  const { manager, state, cleanup } = setup();
+  try {
+    manager.apply(zowieBox(box.port, "1920x1080"));
+    const venc = box.venc;
+    box.venc = undefined as never;
+    await assert.rejects(manager.execute("box", "fix_picture"), /hasn't been read/);
+    assert.equal(box.writes.length, 0);
+    box.venc = venc;
+    box.status = "10001";
+    await manager.execute("box", "fix_picture");
+    assert.equal(state.state.devices.box.state.answer, "No HDMI signal");
+    box.status = "00000";
+    await manager.execute("box", "restart_box");
+    assert.deepEqual(box.writes.at(-1), { url: "/system?option=setinfo&login_check_flag=1", body: { group: "syscontrol", opt: "set_reboot_info", data: { command: "reboot" } } });
+  } finally {
+    cleanup();
+    box.close();
+  }
+});
+
 test("bad profiles and devices are reported, not fatal", () => {
   const { lib, manager, state, cleanup } = setup();
   try {

@@ -41,6 +41,8 @@ export class DeviceRuntime extends EventEmitter {
   readonly log: LogEntry[] = [];
   online = false;
   error?: string;
+  /** When each command last finished. */
+  readonly ranAt = new Map<string, number>();
 
   private conn: Connection;
   private queue: Promise<unknown> = Promise.resolve();
@@ -89,6 +91,7 @@ export class DeviceRuntime extends EventEmitter {
     const values = validateParams(cmd, params);
     const ctx = { ...this.context(), ...values, params: values };
     await this.runSteps(cmd.steps, ctx, depth, cmd.parse);
+    this.ranAt.set(name, Date.now());
     // A simulated device also gets what the real one would have reported back.
     const sets = { ...cmd.sets, ...(this.conn instanceof SimulatedConnection ? cmd.simulatorSets : undefined) };
     if (Object.keys(sets).length) {
@@ -207,6 +210,11 @@ export class DeviceRuntime extends EventEmitter {
     });
     this.queue = job.catch(() => {});
     return job;
+  }
+
+  /** State found out by looking at the device from outside, e.g. at its picture. */
+  report(updates: StateUpdates) {
+    this.applyUpdates(updates);
   }
 
   private applyUpdates(updates: StateUpdates) {

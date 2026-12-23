@@ -133,6 +133,11 @@ export class DeviceManager {
     for (const id of [...this.runtimes.keys()]) this.remove(id);
   }
 
+  /** The running device, if it is running. */
+  find(id: string): DeviceRuntime | undefined {
+    return this.runtimes.get(id);
+  }
+
   runtime(id: string): DeviceRuntime {
     const rt = this.runtimes.get(id);
     if (rt) return rt;

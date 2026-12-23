@@ -1,0 +1,129 @@
+id: zowiebox
+name: ZowieBox encoder
+manufacturer: Zowietek
+model: ZowieBox, ZowieBox Pro
+category: other
+description: >
+  An encoder box that puts an HDMI source on the network. "Fix picture" is for
+  the ZowieBox fault where the bottom of the picture shows at the top: it sends
+  a smaller picture for a few seconds, then goes back to the normal size, which
+  makes the box start its picture again. The box's other settings are read
+  first and sent back unchanged. The picture drops out while it runs. If that
+  doesn't clear it, "Restart box" restarts the whole box. Pick the normal size
+  the box should always end up on: it is what "Fix picture" goes back to.
+
+transport:
+  type: http
+  port: 80
+  minGapMs: 200
+
+settings:
+  - { key: host, label: IP address, type: string, required: true }
+  - { key: normalSize, label: Normal picture size, type: enum, values: ["1920x1080", "3840x2160"], required: true, help: "The encoding size this box normally sends. Fix picture always ends on it" }
+  - { key: pauseSeconds, label: Seconds on the smaller size, type: integer, default: 6, help: "How long Fix picture waits before going back to the normal size" }
+  - { key: watchPicture, label: Watch for a wrapped picture, type: enum, values: [report, fix, "off"], default: report, help: "Bluvu looks at this box's picture every 10 seconds (choose its NDI stream above). report: only says so. fix: also runs Fix picture, at most twice for one wrap. off: doesn't look" }
+
+# Zowietek's commands are all POST, reads included. The write commands take the
+# list of streams (main, sub, snapshot), so the list is read from the box and
+# sent back with only the main stream's size changed.
+commands:
+  read_encoder:
+    label: Read the box's encoder settings
+    hidden: true
+    steps: [{ http: { method: POST, path: "/video?option=getinfo&login_check_flag=1", body: '{"group": "all"}', headers: { Content-Type: application/json } } }]
+    parse:
+      - jsonPath: $.all.venc
+        set: { encoder: "{{value}}" }
+  # Sends the settings last read by read_encoder. It doesn't read them again:
+  # while the small size is on, the box may report other values (its bitrate,
+  # for one) than the ones to go back to. real_bitrate is a measurement, not a
+  # setting, so it is left out (@none is no value, which drops the field).
+  send_size:
+    label: Send the encoder settings with this size
+    hidden: true
+    params:
+      width: { type: integer }
+      height: { type: integer }
+    steps:
+      - http:
+          method: POST
+          path: "/video?option=setinfo&login_check_flag=1"
+          body: '{"group": "venc", "venc": {{state.encoder | patch:venc_chnid:0:width:@width | patch:venc_chnid:0:height:@height | patch:venc_chnid:0:real_bitrate:@none | patch:venc_chnid:1:real_bitrate:@none | json}} }'
+          headers: { Content-Type: application/json }
+    parse: &answer
+      - jsonPath: $.status
+        set: { answer: "{{value | map:00000=OK,000000=OK,10000=OK,00002=Box not ready,00003=Refused (missing setting),00004=Not supported by this box,00009=Too soon: wait and try again,00010=Restarting: wait and try again,10001=No HDMI signal,80003=Box wants a login}}" }
+  send_normal_size:
+    label: Send the encoder settings with the normal size
+    hidden: true
+    steps:
+      - command: send_size
+        params:
+          width: "{{settings.normalSize | map:1920x1080=1920,3840x2160=3840 | number}}"
+          height: "{{settings.normalSize | map:1920x1080=1080,3840x2160=2160 | number}}"
+  fix_picture:
+    label: Fix picture
+    steps:
+      - command: read_encoder
+      - command: send_size
+        params: { width: 1280, height: 720 }
+      - delay: "{{settings.pauseSeconds}}000"
+      - command: send_normal_size
+      - delay: 1000
+      - command: read_status
+  normal_size:
+    label: Back to normal size
+    steps:
+      - command: read_encoder
+      - command: send_normal_size
+      - delay: 1000
+      - command: read_status
+  restart_box:
+    label: Restart box
+    steps: [{ http: { method: POST, path: "/system?option=setinfo&login_check_flag=1", body: '{"group": "syscontrol", "opt": "set_reboot_info", "data": {"command": "reboot"}}', headers: { Content-Type: application/json } } }]
+    parse: *answer
+  # Leaves `encoder` alone, so a reading taken during Fix picture can't replace the settings it goes back to.
+  read_status:
+    label: Read the picture size and input
+    hidden: true
+    steps:
+      - { http: { method: POST, path: "/video?option=getinfo&login_check_flag=1", body: '{"group": "all"}', headers: { Content-Type: application/json } } }
+      - { http: { method: POST, path: "/video?option=getinfo&login_check_flag=1", body: '{"group": "hdmi", "opt": "get_input_info"}', headers: { Content-Type: application/json } } }
+    parse:
+      - jsonPath: "$.all.venc[?venc_chnid=0]"
+        set: { size: "{{value.width}}x{{value.height}}" }
+      - jsonPath: $.data.desc
+        set: { input: "{{value}}" }
+      - jsonPath: $.data.hdmi_signal
+        set: { signal: "{{value}}" }
+
+state:
+  size: { type: string, label: Sending }
+  input: { type: string, label: HDMI input }
+  signal: { type: boolean, label: HDMI signal }
+  answer: { type: string, label: Last answer }
+  picture: { type: string, label: Picture }
+
+capabilities:
+  pictureFix: { fix: fix_picture, state: picture }
+
+polls:
+  - every: 60
+    steps: [{ command: read_status }]
+
+controls:
+  - { type: button, label: Fix picture, command: fix_picture }
+  - { type: button, label: Back to normal size, command: normal_size }
+  - { type: button, label: Restart box, command: restart_box }
+  - { type: status, label: Picture, state: picture }
+  - { type: status, label: Sending, state: size }
+  - { type: status, label: HDMI input, state: input }
+  - { type: status, label: Last answer, state: answer }
+
+simulator:
+  state:
+    size: 1920x1080
+    picture: Normal
+    input: 1080p60
+    signal: true
+    encoder: [{ venc_chnid: 0, width: 1920, height: 1080, desc: main }, { venc_chnid: 1, width: 640, height: 360, desc: sub }]

@@ -199,6 +199,9 @@ export const Capabilities = z
     soundSource: z.object({ select: z.string(), param: z.string(), outputParam: z.string(), outputsFrom: z.string(), state: z.string(), optionsFrom: z.string() }),
     // `blackOne` / `showOne` do the same for a single screen, numbered by `screenParam`.
     pcScreens: z.object({ black: z.string(), show: z.string(), param: z.string(), blackOne: z.string().optional(), showOne: z.string().optional(), screenParam: z.string().optional() }),
+    // An encoder box whose picture can come out wrapped (its bottom at the top): the command that
+    // clears it, and the state key that says how the picture looks. Bluvu watches the picture.
+    pictureFix: z.object({ fix: z.string(), state: z.string() }),
   })
   .partial();
 export type Capabilities = z.infer<typeof Capabilities>;

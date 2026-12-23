@@ -10,6 +10,7 @@
     "test": "node --import tsx --test test/engine/*.test.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p web",
     "gracenote": "tsx src/tools/gracenote.ts",
+    "wrap-check": "tsx src/tools/wrap-check.ts",
     "build": "vite build web",
     "dev:web": "vite web",
     "package:server": "tsx scripts/build-server-windows.ts",
@@ -22,6 +23,7 @@
     "@fastify/static": "^8.3.0",
     "@fastify/websocket": "^11.3.6",
     "fastify": "^5.12.7",
+    "jpeg-js": "0.4.4",
     "tsx": "^4.23.15",
     "yaml": "^2.9.1",
     "zod": "^3.25.76"

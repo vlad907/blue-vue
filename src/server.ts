@@ -14,6 +14,7 @@ import type { InterfaceListener } from "./listen.ts";
 import { NdiReader, NdiUnavailable } from "./ndi/receiver.ts";
 import { APP_ROOT, VERSION } from "./paths.ts";
 import type { StateStore } from "./state.ts";
+import { enginePicture } from "./watch/engine-picture.ts";
 
 interface Deps {
   cfg: Config;
@@ -184,19 +185,9 @@ export async function buildServer({ cfg, state, engine, guide, network, ndi = ne
       // This machine can't read NDI at all: ask the mosaic engine, if there is one. Anything else is about this stream.
       if (!(err instanceof NdiUnavailable) || !mosaicId) return reply.status(502).send({ error: (err as Error).message });
     }
-    const mosaic = engine.site().devices.find((d) => d.id === mosaicId);
-    const host = String(mosaic?.settings.host ?? "");
-    if (!host) return reply.status(404).send({ error: "The mosaic engine for this preview isn't set up" });
-    let res: Response;
-    try {
-      res = await fetch(`http://${host}:${Number(mosaic!.settings.port ?? 8090)}/api/streams/preview.jpg?name=${encodeURIComponent(stream)}`, { signal: AbortSignal.timeout(4000) });
-    } catch {
-      return reply.status(502).send({ error: "No answer from the mosaic engine" });
-    }
-    if (res.status === 202) return reply.status(202).send();
-    if (res.status === 404) return reply.status(502).send({ error: "This mosaic engine is too old to show stream previews. Update it." });
-    if (!res.ok) return reply.status(502).send({ error: ((await res.json().catch(() => ({}))) as { error?: string }).error ?? `The mosaic engine answered ${res.status}` });
-    return reply.header("x-signal", res.headers.get("x-signal") ?? "ok").type("image/jpeg").send(Buffer.from(await res.arrayBuffer()));
+    const picture = await enginePicture(engine.site(), mosaicId, stream);
+    if ("waiting" in picture) return reply.status(202).send();
+    return reply.header("x-signal", picture.signal).type("image/jpeg").send(picture.jpeg);
   }
 
   app.get("/api/v2/devices/:id/log", async (req) => engine.devices.runtime(Id.parse(req.params).id).log);

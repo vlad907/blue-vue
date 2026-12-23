@@ -210,7 +210,7 @@ function DeviceEditor({ device, onClose, onSave, onDelete }: { device?: SiteDevi
         <Check value={d.enabled} onChange={(enabled) => setD({ ...d, enabled })} label="Enabled" />
       </div>
 
-      {isBox && <PreviewLink device={d} onChange={(preview) => setD({ ...d, preview })} />}
+      {(isBox || !!profile?.capabilities.pictureFix) && <PreviewLink device={d} encoder={!isBox} onChange={(preview) => setD({ ...d, preview })} />}
 
       {profile && (
         <>
@@ -257,16 +257,16 @@ function DeviceEditor({ device, onClose, onSave, onDelete }: { device?: SiteDevi
  * Links a device to the NDI stream that carries its picture (its HDMI output
  * into an encoder box), so the touch panel's Remote tab shows what it's doing.
  */
-function PreviewLink({ device: d, onChange }: { device: SiteDevice; onChange: (p: SiteDevice["preview"]) => void }) {
+function PreviewLink({ device: d, encoder, onChange }: { device: SiteDevice; /** The device is the encoder box itself. */ encoder?: boolean; onChange: (p: SiteDevice["preview"]) => void }) {
   const { servers: hosts, streamsOf } = useNdiStreams();
   if (!hosts.length) return null;
   const engine = d.preview?.device ?? hosts[0].id;
   const streams = streamsOf(engine);
   return (
     <>
-      <h3 className="section">Picture on the Remote tab</h3>
+      <h3 className="section">{encoder ? "Picture to watch" : "Picture on the Remote tab"}</h3>
       <div className="aform">
-        <Field label="NDI stream of this device" help="The encoder box this device's HDMI output goes into. The touch panel's Remote tab shows it live beside the remote. The Remote pictures page sets these for every device at once, with a thumbnail.">
+        <Field label="NDI stream of this device" help={encoder ? "The stream this box sends. Bluvu looks at it to notice a wrapped picture." : "The encoder box this device's HDMI output goes into. The touch panel's Remote tab shows it live beside the remote. The Remote pictures page sets these for every device at once, with a thumbnail."}>
           <Pick
             value={d.preview?.stream}
             empty="No picture"
