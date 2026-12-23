@@ -57,7 +57,7 @@ if (Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue) {
     Write-Host "Stopping the running server..."
     Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
 }
-Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" -ErrorAction SilentlyContinue |
+Get-CimInstance Win32_Process -Filter "Name = 'node.exe' OR Name = 'python.exe'" -ErrorAction SilentlyContinue |
     Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($InstallDir, [StringComparison]::OrdinalIgnoreCase) } |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Start-Sleep -Seconds 1
@@ -66,8 +66,11 @@ Start-Sleep -Seconds 1
 if ((Resolve-Path $src).Path.TrimEnd("\") -ne $InstallDir.TrimEnd("\")) {
     Write-Host "Copying program files to $InstallDir..."
     New-Item -ItemType Directory -Force $InstallDir | Out-Null
-    robocopy $src $InstallDir /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
+    robocopy $src $InstallDir /MIR /R:10 /W:2 /NFL /NDL /NJH /NJS /NP | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "Copying files failed (robocopy exit $LASTEXITCODE)" }
+    # Robocopy skips a file whose size and date match. Python packages carry fixed dates, so two releases
+    # of a file can match and still differ inside, which mixes versions. Write every file again.
+    Copy-Item (Join-Path $src "*") $InstallDir -Recurse -Force
 }
 
 # Data: kept across updates. It holds the admin password hash, the site, the
