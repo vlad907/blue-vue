@@ -61,6 +61,8 @@ class Helper extends EventEmitter {
     this.problem = undefined;
     let stderr = "";
     child.stderr!.on("data", (d) => (stderr = (stderr + d).slice(-2000)));
+    // A request written just as the helper dies fails here first. Unhandled, that would stop the whole server.
+    child.stdin!.on("error", () => {});
     createInterface({ input: child.stdout! }).on("line", (line) => {
       let m: Reply & { event?: string };
       try {

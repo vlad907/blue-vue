@@ -459,6 +459,22 @@ test("Apple TV profile: pairs in two steps, then keys, power and apps go through
   }
 });
 
+test("writing to an Apple TV helper that no longer reads doesn't stop the server", async () => {
+  process.env.BLUEVUE_ATV_HELPER = JSON.stringify([process.execPath, "-e", "require('fs').closeSync(0); setInterval(() => {}, 1000)", "--"]);
+  appleTvStore.dir = mkdtempSync(join(tmpdir(), "bv-atv-"));
+  const uncaught: Error[] = [];
+  const note = (err: Error) => uncaught.push(err);
+  process.on("uncaughtException", note);
+  try {
+    for (let i = 0; i < 8; i++) await assert.rejects(appleTvHelper.request({ op: "open", host: "192.168.5.40" }, 250), /Apple TV helper/);
+    assert.deepEqual(uncaught, []);
+  } finally {
+    process.off("uncaughtException", note);
+    appleTvHelper.stop();
+    delete process.env.BLUEVUE_ATV_HELPER;
+  }
+});
+
 test("TCL Google TV remote profile in simulation follows on/off", async () => {
   const { manager, state, cleanup } = setup([], true);
   try {
