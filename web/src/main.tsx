@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useState } from "react";
+import { StrictMode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { api, useLiveState, type Ui } from "./api.ts";
 import { AdminApp } from "./admin/AdminApp.tsx";
@@ -68,12 +68,29 @@ function App() {
   );
 }
 
+/** True once the server has been out of reach for a moment: a dropout of a second or two isn't worth a notice. */
+function useOffline(connected: boolean) {
+  const [offline, setOffline] = useState(false);
+  useEffect(() => {
+    if (connected) return setOffline(false);
+    const timer = setTimeout(() => setOffline(true), 2500);
+    return () => clearTimeout(timer);
+  }, [connected]);
+  return offline;
+}
+
 /** The frame around every screen: the room at the top left, the way home, and the bar along the bottom. */
 function Shell({ page, connected }: { page: PageId; connected: boolean }) {
   const { ui, state } = useApp();
   const scope = useScope();
   const rooms = useRooms();
   const [picking, setPicking] = useState(false);
+  const offline = useOffline(connected);
+  // Nothing on the page can work without the server, so it goes grey and can't be pressed or reached by keyboard.
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    body.current?.toggleAttribute("inert", offline);
+  }, [offline]);
   // Escape closes the room picker, for a keyboard; a tap beside it does the same.
   useEffect(() => {
     if (!picking) return;
@@ -84,7 +101,7 @@ function Shell({ page, connected }: { page: PageId; connected: boolean }) {
   const View = VIEWS[page];
   const agents = Object.values(state.agents).filter((a) => a.paired);
   const agentsOnline = agents.filter((a) => a.online).length;
-  const offline = Object.values(state.devices).filter((d) => !d.online && !d.problem).length;
+  const unreachable = Object.values(state.devices).filter((d) => !d.online && !d.problem).length;
   const problems = Object.values(state.devices).filter((d) => d.problem && d.problem !== "disabled").length;
   const choose = (id: string) => {
     setRoom(id);
@@ -112,25 +129,27 @@ function Shell({ page, connected }: { page: PageId; connected: boolean }) {
         )}
         <div className="status">
           {ui.simulate && <span className="pill warn">Simulation</span>}
-          {!connected && <span className="pill bad">Server offline</span>}
-          {agents.length > 0 && (
+          {!offline && agents.length > 0 && (
             <span className={`pill ${agentsOnline === agents.length ? "ok" : agentsOnline ? "warn" : "bad"}`}>
               Wall PCs {agentsOnline}/{agents.length}
             </span>
           )}
-          {offline > 0 && <span className="pill warn">{offline} offline</span>}
-          {problems > 0 && <span className="pill bad">{problems} need setup</span>}
-          {state.busy && <span className="pill warn">Running…</span>}
+          {!offline && unreachable > 0 && <span className="pill warn">{unreachable} offline</span>}
+          {!offline && problems > 0 && <span className="pill bad">{problems} need setup</span>}
+          {!offline && state.busy && <span className="pill warn">Running…</span>}
           <a className="admin-link" href="/admin" title="Set up devices, walls and scenes">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4.500v5M6 14.500v5" /></svg>
             <span>Admin</span>
           </a>
         </div>
       </header>
+      <div ref={body} className={`panel-body${offline ? " offline" : ""}`}>
       <main className={`view page-${page}`} key={`${page}|${scope.room?.id ?? ""}`}>
         <View />
       </main>
       <NowPlaying />
+      </div>
+      {offline && <div className="offline-note" role="status"><b>Can't reach the control server</b><span>Reconnecting. The buttons come back by themselves.</span></div>}
       {picking && (
         <div className="sheet-back" onClick={() => setPicking(false)}>
           <div className="sheet" role="dialog" aria-label="Choose a room" onClick={(e) => e.stopPropagation()}>

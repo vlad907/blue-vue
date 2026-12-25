@@ -1,5 +1,6 @@
 import type { StateStore } from "../state.ts";
 import type { DeviceManager } from "./device-manager.ts";
+import type { ProfileLibrary } from "./profiles.ts";
 import type { Site } from "./site.ts";
 
 export interface SceneResult {
@@ -14,8 +15,31 @@ export interface SceneResult {
  */
 export class EngineSceneRunner {
   private running = false;
+  /** What the scene marked as on set: every command it sent, by device. */
+  private set = new Map<string, Set<string>>();
 
-  constructor(private getSite: () => Site, private devices: DeviceManager, private state: StateStore) {}
+  constructor(private getSite: () => Site, private devices: DeviceManager, private state: StateStore) {
+    devices.onCommand = (...sent) => this.changed(...sent);
+  }
+
+  /**
+   * Somebody used a device. When it is one the scene set, and not just to repeat what the scene
+   * asked for, the venue is no longer as the scene left it, so the scene stops showing as on.
+   */
+  private changed(device: string, command: string, params: Record<string, unknown>, ok: boolean) {
+    // Also what failed: a TV that was slow to wake is only being finished when somebody presses On again.
+    if (this.running) return void this.remember(device, command, params);
+    if (!ok) return;
+    const sent = this.set.get(device);
+    if (!this.state.state.activeScene || !sent || sent.has(key(command, params))) return;
+    if (this.devices.find(device)?.profile.commands[command]?.keepsScene) return;
+    this.state.update((s) => void delete s.activeScene);
+  }
+
+  private remember(device: string, command: string, params: Record<string, unknown>) {
+    if (!this.set.has(device)) this.set.set(device, new Set());
+    this.set.get(device)!.add(key(command, params));
+  }
 
   async run(id: string): Promise<SceneResult> {
     const scene = this.getSite().scenes.find((s) => s.id === id);
@@ -23,7 +47,11 @@ export class EngineSceneRunner {
     if (this.running) throw new Error("Another scene is already running");
 
     this.running = true;
-    this.state.update((s) => void (s.busy = true));
+    this.set.clear();
+    this.state.update((s) => {
+      s.busy = true;
+      delete s.activeScene; // until this one is done, none is
+    });
     const errors: string[] = [];
     try {
       for (const [i, step] of scene.steps.entries()) {
@@ -72,4 +100,26 @@ export class EngineSceneRunner {
       this.state.on("change", onChange);
     });
   }
+}
+
+/** A command with its values, the same whatever order or type (5 or "5") they came in. */
+const key = (command: string, params: Record<string, unknown>) =>
+  `${command} ${JSON.stringify(Object.entries(params).map(([k, v]) => [k, String(v)]).sort(([a], [b]) => (a < b ? -1 : 1)))}`;
+
+/**
+ * Whether the panel asks for this scene to be held, like its "All off" buttons. The admin can say;
+ * until they do, it is held when it turns something off and turns nothing on, as a closing scene does.
+ */
+export function heldScene(scene: Site["scenes"][number], site: Site, profiles: ProfileLibrary): boolean {
+  if (scene.hold !== undefined) return scene.hold;
+  const uses = (action: "on" | "off") =>
+    scene.steps.some((step) => {
+      if (step.type !== "command") return false;
+      const ids = step.group ? site.groups.find((g) => g.id === step.group)?.devices ?? [] : [step.device];
+      return ids.some((id) => {
+        const power = profiles.get(site.devices.find((d) => d.id === id)?.profile ?? "")?.capabilities.power;
+        return power?.[action] === step.command;
+      });
+    });
+  return uses("off") && !uses("on");
 }

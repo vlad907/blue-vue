@@ -28,6 +28,25 @@ export interface PowerOnTiming {
   powerOnKeepEveryMs: number;
 }
 
+interface Area { x: number; y: number; w: number; h: number }
+
+/** Where a mosaic wall lies on its canvas: the box around its screens. */
+function wallArea(outputs: unknown, group: string): Area | undefined {
+  const crops = (Array.isArray(outputs) ? (outputs as { group?: string; source?: string; crop?: Area }[]) : [])
+    .filter((o) => o?.group === group && (o.source ?? "canvas") === "canvas" && o.crop && o.crop.w > 0 && o.crop.h > 0)
+    .map((o) => o.crop!);
+  if (!crops.length) return undefined;
+  const x = Math.min(...crops.map((c) => c.x)), y = Math.min(...crops.map((c) => c.y));
+  return { x, y, w: Math.max(...crops.map((c) => c.x + c.w)) - x, h: Math.max(...crops.map((c) => c.y + c.h)) - y };
+}
+
+/** Whether two walls really share canvas, not just an edge: a tenth of the smaller one or more. */
+function overlaps(a: Area | undefined, b: Area | undefined): boolean {
+  if (!a || !b) return false;
+  const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+  return w > 0 && h > 0 && w * h >= 0.1 * Math.min(a.w * a.h, b.w * b.h);
+}
+
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /**
@@ -44,6 +63,8 @@ export class DeviceManager {
   private lastInputs: Record<string, { input: string; at: string }> = {};
   /** TVs that didn't answer "on" and are still being tried in the background. */
   private waking = new Map<string, NodeJS.Timeout>();
+  /** Told about every command and whether it went through, so a scene knows when somebody changed what it set. */
+  onCommand?: (deviceId: string, command: string, params: Record<string, unknown>, ok: boolean) => void;
 
   constructor(
     private profiles: ProfileLibrary,
@@ -147,6 +168,16 @@ export class DeviceManager {
   }
 
   async execute(deviceId: string, command: string, params: Record<string, unknown> = {}) {
+    let ok = false;
+    try {
+      await this.send(deviceId, command, params);
+      ok = true;
+    } finally {
+      this.onCommand?.(deviceId, command, params, ok);
+    }
+  }
+
+  private async send(deviceId: string, command: string, params: Record<string, unknown>) {
     const rt = this.runtime(deviceId);
     // "On" is the same patient job wherever it comes from: a wall card, a room card, a remote or a scene.
     const power = rt.profile.capabilities.power as { on?: string; off?: string } | undefined;
@@ -189,7 +220,7 @@ export class DeviceManager {
     const devices = staggered(group.devices, group.staggerMs, (id) => this.execute(id, command, params));
     // A scene that turns a wall off or on by its power command takes the wall PC's screens along too.
     const power = this.powerAction(group.devices, command);
-    await settle([devices, power ? this.wallScreens(group.mosaic, power === "off") : undefined]);
+    await settle([devices, power ? this.wallScreens(group.mosaic, power === "off") : undefined, power === "on" ? this.wallContentOn(this.wallsOnCanvas(group)) : undefined]);
   }
 
   /** "on" or "off" when `command` is how these devices are turned on or off. */
@@ -302,7 +333,7 @@ export class DeviceManager {
   }
 
   /** Uses a capability on every device in a group (e.g. power a wall of mixed TV models), staggered. */
-  async groupCapability(groupId: string, cap: keyof Capabilities, action: string, value?: unknown) {
+  async groupCapability(groupId: string, cap: keyof Capabilities, action: string, value?: unknown, contentToo = true) {
     const group = this.site?.groups.find((g) => g.id === groupId);
     if (!group) throw Object.assign(new CommandError(`Unknown group "${groupId}"`), { statusCode: 404 });
     // The pause is there so a wall doesn't power up all at once; inputs and the rest can go out quickly.
@@ -311,27 +342,79 @@ export class DeviceManager {
     // A wall whose screens hang off a wall PC: its screens go black with "off" and come back with
     // "on", so screens without power control of their own go dark too. The PC keeps running.
     const pc = cap === "power" && (action === "on" || action === "off") ? this.wallScreens(group.mosaic, action === "off") : undefined;
-    await settle([devices, pc]);
+    // A wall whose content was switched off would come back black: "on" switches it on too.
+    const content = contentToo && cap === "power" && action === "on" ? this.wallContentOn(this.wallsOnCanvas(group)) : undefined;
+    await settle([devices, pc, content]);
   }
 
   /** Every wall off or on, with every screen of every wall PC: the ones no wall is linked to as well. */
   async allWalls(action: "on" | "off") {
     const walls = (this.site?.groups ?? []).filter((g) => g.kind === "wall");
     const jobs = walls.map((g) =>
-      this.groupCapability(g.id, "power", action).catch((err) => {
+      this.groupCapability(g.id, "power", action, undefined, false).catch((err) => {
         throw new Error(`${g.name}: ${err instanceof Error ? err.message : err}`);
       }));
+    // Every canvas in one go, the ones no wall is linked to as well, so of two walls that
+    // overlap only one comes on.
+    if (action === "on") jobs.push(this.wallContentOn([...this.runtimes.keys()].map((device) => ({ device }))));
     for (const rt of this.runtimes.values()) {
       const def = rt.profile.capabilities.pcScreens;
       if (!def) continue;
       for (const pc of this.wallPcs(rt.device.id)) {
         if (!pc.screens.length) continue;
-        jobs.push(this.execute(rt.device.id, action === "off" ? def.black : def.show, { [def.param]: pc.id }).then(() => undefined, (err) => {
+        jobs.push((action === "off" ? this.execute(rt.device.id, def.black, { [def.param]: pc.id }) : this.send(rt.device.id, def.show, { [def.param]: pc.id })).then(() => undefined, (err) => {
           throw new Error(`wall PC ${pc.name}: ${err instanceof Error ? err.message : err}`);
         }));
       }
     }
     await settle(jobs);
+  }
+
+  /**
+   * The mosaic walls that play on a wall's panels: the one it's linked to. A wall that isn't
+   * linked, but is the only one in its room, has every mosaic canvas of that room.
+   */
+  private wallsOnCanvas(group: Site["groups"][number]): { device: string; group?: string }[] {
+    if (group.mosaic) return [{ device: group.mosaic.device, group: group.mosaic.group }];
+    const roomOf = (id: string) => this.site?.devices.find((d) => d.id === id)?.room;
+    const rooms = new Set(group.devices.map(roomOf));
+    const [room] = rooms;
+    if (rooms.size !== 1 || !room) return [];
+    const others = (this.site?.groups ?? []).some((g) => g.kind === "wall" && g.id !== group.id && g.devices.some((id) => roomOf(id) === room));
+    if (others) return [];
+    return [...this.runtimes.values()].filter((rt) => rt.device.room === room).map((rt) => ({ device: rt.device.id }));
+  }
+
+  /**
+   * Switches the content of these mosaic walls back on, where it is off and the engine kept what
+   * it was. Left off: a wall the admin says stays off, and one lying over a wall that is on
+   * (what comes on is drawn on top, so it would cover that wall's picture).
+   */
+  private async wallContentOn(walls: { device: string; group?: string }[]) {
+    await settle(walls.map(async ({ device, group }) => {
+      const rt = this.runtimes.get(device);
+      const def = rt?.profile.capabilities.wallContent;
+      if (!rt || !def) return;
+      const st = rt.state;
+      const list = Array.isArray(st.groupList) ? (st.groupList as { id?: unknown; name?: unknown }[]) : [];
+      const ids = list.filter((g) => g?.id !== undefined).map((g) => String(g.id));
+      const isOff = (id: string) => String(st[`groups.${id}.on`]) === "false";
+      const areas = new Map(ids.map((id) => [id, wallArea(st.outputList, id)]));
+      const lit = ids.filter((id) => !isOff(id) && String(st[`groups.${id}.on`]) === "true");
+      const size = (id: string) => (areas.get(id)?.w ?? 0) * (areas.get(id)?.h ?? 0);
+      // Of two walls that are both off and overlap, the bigger one comes on.
+      for (const id of [...ids].sort((a, b) => size(b) - size(a))) {
+        if (group !== undefined && id !== group) continue;
+        if (!isOff(id) || String(st[`groups.${id}.canRestore`]) === "false") continue;
+        if (this.site?.devices.find((d) => d.id === device)?.touch?.walls?.[id]?.allOn === false) continue;
+        if (lit.some((other) => overlaps(areas.get(id), areas.get(other)))) continue;
+        lit.push(id);
+        const name = String(list.find((g) => String(g.id) === id)?.name ?? id);
+        await this.execute(device, def.set, { [def.param]: id, [def.onParam]: true }).catch((err) => {
+          throw new Error(`${name}'s content: ${err instanceof Error ? err.message : err}`);
+        });
+      }
+    }));
   }
 
   /** The wall PCs a mosaic device reports, each with its screens. */
@@ -354,8 +437,9 @@ export class DeviceManager {
     const rt = this.runtimes.get(link.device);
     const def = rt?.profile.capabilities.pcScreens;
     if (!rt || !def) return;
+    // Screens coming back show what they showed before, so that isn't reported as a change.
     const run = (pc: string, command: string, params: Record<string, unknown>) =>
-      this.execute(link.device, command, params).catch((err) => {
+      (black ? this.execute(link.device, command, params) : this.send(link.device, command, params)).catch((err) => {
         throw new Error(`wall PC ${pc}: ${err instanceof Error ? err.message : err}`);
       });
     if (link.pc) return run(link.pc, black ? def.black : def.show, { [def.param]: link.pc });

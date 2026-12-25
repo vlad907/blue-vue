@@ -18,7 +18,7 @@ export function Scenes() {
       {ui.scenes.map((s) => {
         const active = state.activeScene === s.id;
         return (
-          <ActionButton key={s.id} className={`scene-tile${active ? " active" : ""}`} onAct={() => act(() => api.scene(s.id), `${s.name} done`)}>
+          <ActionButton key={s.id} className={`scene-tile${active ? " active" : ""}`} hold={s.hold} disabled={state.busy} onAct={() => act(() => api.scene(s.id), `${s.name} done`)}>
             {active && <span className="pill ok">On now</span>}
             <b>{s.name}</b>
             <small>{s.description ?? "\u00a0"}</small>

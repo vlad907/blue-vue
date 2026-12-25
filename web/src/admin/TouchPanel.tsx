@@ -15,7 +15,7 @@ interface LiveWall { id: string; name?: string; arrangements?: { id: string; nam
 function tidy(t: Touch): Touch | undefined {
   const walls = Object.fromEntries(
     Object.entries(t.walls ?? {})
-      .map(([id, w]) => [id, { ...(w.hidden ? { hidden: true } : {}), ...(w.splits ? { splits: w.splits } : {}) }] as const)
+      .map(([id, w]) => [id, { ...(w.hidden ? { hidden: true } : {}), ...(w.allOn === false ? { allOn: false } : {}), ...(w.splits ? { splits: w.splits } : {}) }] as const)
       .filter(([, w]) => Object.keys(w).length),
   );
   const out: Touch = { ...(t.hidden ? { hidden: true } : {}), ...(t.background === false ? { background: false } : {}), ...(Object.keys(walls).length ? { walls } : {}) };
@@ -152,7 +152,7 @@ export function TouchPanel() {
               </div>
             )}
             <ScreenWalls canvas={c.id} state={live?.devices[c.id]?.state ?? {}} notice={notice} />
-            {shown && rows.map((w) => {
+            {rows.map((w) => {
               const saved = c.touch?.walls?.[w.id];
               const all = (w.arrangements ?? []).map((a) => a.id);
               const ticked = new Set(saved?.splits ?? all);
@@ -168,11 +168,15 @@ export function TouchPanel() {
               return (
                 <div className="source-group" key={w.id}>
                   <div className="row-tight">
-                    <Check value={!saved?.hidden} label={w.name ?? w.id} onChange={(on) => change(c.id, (t) => { wall(t, w.id).hidden = !on; })} />
+                    {shown ? <Check value={!saved?.hidden} label={w.name ?? w.id} onChange={(on) => change(c.id, (t) => { wall(t, w.id).hidden = !on; })} /> : <b>{w.name ?? w.id}</b>}
                     {w.missing && <span className="muted">not reported by the media server right now</span>}
                     {w.missing && <button className="btn small" onClick={() => change(c.id, (t) => { delete t.walls?.[w.id]; })}>Forget</button>}
                   </div>
-                  {!saved?.hidden && all.length > 0 && (
+                  <div className="row-tight">
+                    <Check value={saved?.allOn !== false} label="All on switches its content on" onChange={(on) => change(c.id, (t) => { wall(t, w.id).allOn = on ? undefined : false; })} />
+                    <span className="muted">Untick for a wall that is switched off on purpose.</span>
+                  </div>
+                  {shown && !saved?.hidden && all.length > 0 && (
                     <>
                       <div className="muted">Splits staff can choose</div>
                       <div className="source-ticks">

@@ -45,7 +45,8 @@ const DeviceSchema = z.object({
       hidden: z.boolean().optional(),
       // false: staff aren't offered the canvas's background (a display that never uses one).
       background: z.boolean().optional(),
-      walls: z.record(z.object({ hidden: z.boolean().optional(), splits: z.array(z.string().min(1)).optional() })).optional(),
+      // `allOn: false`: "All on" leaves this wall's content off when it's off (absent: it comes back).
+      walls: z.record(z.object({ hidden: z.boolean().optional(), allOn: z.boolean().optional(), splits: z.array(z.string().min(1)).optional() })).optional(),
     })
     .optional(),
 });
@@ -96,7 +97,7 @@ export const SiteSchema = z.object({
       powerOnInput: z.string().optional(),
     }))
     .default([]),
-  scenes: z.array(z.object({ id: Id, name: z.string(), description: z.string().optional(), steps: z.array(SceneStep) })).default([]),
+  scenes: z.array(z.object({ id: Id, name: z.string(), description: z.string().optional(), /** Has to be held on the panel (absent: decided by what it does, see heldScene). */ hold: z.boolean().optional(), steps: z.array(SceneStep) })).default([]),
   channels: z
     .array(z.object({
       number: z.number().int().positive(),

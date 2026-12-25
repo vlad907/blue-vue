@@ -32,7 +32,7 @@ a.btn { display: inline-block; text-decoration: none; color: var(--text); }
 .atable td.actions .btn { margin-left: 6px; }
 .atable.compact td { padding: 4px 6px; }
 
-input[type="text"], input[type="number"], input[type="password"], select {
+input[type="text"], input[type="number"], input[type="password"], input[type="time"], select {
   background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; font: inherit; font-size: 14px; width: 100%;
 }
 input:disabled { opacity: .6; }
@@ -155,3 +155,5 @@ input.invalid { outline: 2px solid var(--bad); }
 .admin .btn.lit, .btn.lit { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
 .test-form { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-top: 6px; }
 .test-form .btn { margin-top: 8px; }
+
+.topic { display: inline-block; margin: 6px 0; padding: 6px 10px; border-radius: 6px; background: rgba(127, 127, 127, 0.18); font-size: 1.1em; user-select: all; overflow-wrap: anywhere; }

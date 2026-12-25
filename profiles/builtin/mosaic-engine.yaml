@@ -136,6 +136,7 @@ commands:
           headers: { Content-Type: application/json, X-Api-Key: "{{settings.apiKey}}" }
   restart_videos:
     label: Restart a wall's videos together
+    keepsScene: true
     params:
       group: { type: string, label: Wall, optionsFrom: state.groupList }
     steps:
@@ -233,6 +234,7 @@ commands:
       "groups.{{group}}.on": "{{on}}"
   save_preset:
     label: Save what a wall shows as a preset
+    keepsScene: true
     params:
       group: { type: string, label: Wall, optionsFrom: state.groupList }
       name: { type: string, label: "Preset name (the same name overwrites)" }
@@ -317,6 +319,7 @@ commands:
   # Setup help: every screen of a receiving PC shows its number for 10 minutes.
   identify_screens:
     label: Show screen numbers on a wall PC
+    keepsScene: true
     params:
       endpoint: { type: string, label: Wall PC, optionsFrom: state.endpointList }
       "on": { type: boolean, label: Showing, default: true }
@@ -429,6 +432,7 @@ commands:
 
   audio_volume:
     label: Sound output volume
+    keepsScene: true
     params:
       output: { type: string, label: Sound output, optionsFrom: state.audioOutputs }
       volumeDb: { type: number, label: Volume (dB), min: -60, max: 12, step: 1, default: 0 }
@@ -443,6 +447,7 @@ commands:
 
   audio_mute:
     label: Sound output mute
+    keepsScene: true
     params:
       output: { type: string, label: Sound output, optionsFrom: state.audioOutputs }
       mute: { type: boolean, label: Muted, default: true }
@@ -567,6 +572,8 @@ capabilities:
   # A TV wall's "All off" uses this for the wall PC named on it (Video walls in the admin).
   soundSource: { select: audio_source, param: source, outputParam: output, outputsFrom: audioOutputs, state: "audio.*.source", optionsFrom: streams }
   pcScreens: { black: pc_screens_off, show: pc_screens_on, param: endpoint, blackOne: screen_off, showOne: screen_on, screenParam: display }
+  # "All on" brings back what a wall was showing when its content is switched off.
+  wallContent: { set: content, param: group, onParam: "on" }
 
 controls:
   - type: group

@@ -40,7 +40,7 @@ export function Home() {
           <h4>Scenes</h4>
           <TileGrid cols={balanced(ui.scenes.length, width < 600 ? 2 : 4)}>
             {ui.scenes.map((s) => (
-              <Pick key={s.id} name={s.name} note={s.description} active={state.activeScene === s.id} onAct={() => act(() => api.scene(s.id), `${s.name} done`)} />
+              <Pick key={s.id} name={s.name} note={s.description} active={state.activeScene === s.id} hold={s.hold} disabled={state.busy} onAct={() => act(() => api.scene(s.id), `${s.name} done`)} />
             ))}
           </TileGrid>
         </section>

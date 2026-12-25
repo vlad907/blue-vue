@@ -65,6 +65,13 @@ function SceneEditor({ scene, index }: { scene: Scene; index: number }) {
       <div className="aform two">
         <Field label="Name"><Text value={scene.name} onChange={(v) => set((x) => { x.name = v; })} /></Field>
         <Field label="Description"><Text value={scene.description} onChange={(v) => set((x) => { x.description = v || undefined; })} /></Field>
+        <Field label="On the touch panel">
+          <Pick
+            value={scene.hold === undefined ? "auto" : scene.hold ? "hold" : "tap"}
+            options={[{ value: "auto", label: "Hold if it only turns things off" }, { value: "tap", label: "One tap" }, { value: "hold", label: "Always hold" }]}
+            onChange={(v) => set((x) => { x.hold = v === "auto" ? undefined : v === "hold"; })}
+          />
+        </Field>
       </div>
       <ol className="steps">
         {scene.steps.map((step, i) => (

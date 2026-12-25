@@ -9,11 +9,13 @@ import type { Updater } from "./admin/update.ts";
 import type { Config } from "./config.ts";
 import type { Engine } from "./engine/index.ts";
 import type { Capabilities } from "./engine/profile-schema.ts";
+import { heldScene } from "./engine/scenes.ts";
 import type { GracenoteGuide } from "./guide/gracenote.ts";
 import type { InterfaceListener } from "./listen.ts";
 import { NdiReader, NdiUnavailable } from "./ndi/receiver.ts";
 import { APP_ROOT, VERSION } from "./paths.ts";
 import type { StateStore } from "./state.ts";
+import { AlertWatch } from "./watch/alerts.ts";
 import { enginePicture } from "./watch/engine-picture.ts";
 
 interface Deps {
@@ -27,6 +29,8 @@ interface Deps {
   ndi?: NdiReader;
   /** The admin's Update button (tests pass their own). */
   updater?: Updater;
+  /** Messages to a phone when something breaks (tests can leave it out). */
+  alerts?: AlertWatch;
 }
 
 /** A stand-in picture for simulation mode: a moving bar, so the panel visibly refreshes. */
@@ -38,7 +42,7 @@ function simulatedPreview(name: string, stream: string) {
 
 export const WEB_DIST = join(APP_ROOT, "web", "dist");
 
-export async function buildServer({ cfg, state, engine, guide, network, ndi = new NdiReader(), updater }: Deps) {
+export async function buildServer({ cfg, state, engine, guide, network, ndi = new NdiReader(), updater, alerts = new AlertWatch(engine, state, cfg.dataDir) }: Deps) {
   const app = Fastify({ logger: { level: "warn" } });
   app.addHook("onClose", async () => ndi.stop());
   await app.register(fastifyWebsocket);
@@ -57,7 +61,7 @@ export async function buildServer({ cfg, state, engine, guide, network, ndi = ne
     );
   }
 
-  registerAdminRoutes(app, cfg, engine, network, updater);
+  registerAdminRoutes(app, cfg, engine, alerts, network, updater);
 
   app.setErrorHandler((err: Error & { statusCode?: number }, _req, reply) => {
     const status = err instanceof z.ZodError ? 400 : (err.statusCode ?? 500);
@@ -90,7 +94,7 @@ export async function buildServer({ cfg, state, engine, guide, network, ndi = ne
       simulate: cfg.simulate,
       rooms: site.rooms,
       groups: site.groups,
-      scenes: site.scenes.map(({ id, name, description }) => ({ id, name, description })),
+      scenes: site.scenes.map((s) => ({ id: s.id, name: s.name, description: s.description, hold: heldScene(s, site, engine.profiles) })),
       channels: site.channels,
       agents: site.agents.map(({ id, name }) => ({ id, name })),
       devices: site.devices.map(({ id, name, profile, location, room, everyRoom, settings, preview, streams, touch, sound, speakers }) => ({ id, name, profile, location, room, everyRoom, settings, preview: !!preview, streams, touch, sound, speakers })),
