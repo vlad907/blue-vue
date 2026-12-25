@@ -84,7 +84,7 @@ export interface Ui {
   simulate: boolean;
   rooms: { id: string; name: string }[];
   groups: { id: string; name: string; kind: string; devices: string[]; columns?: number; mosaic?: { device: string; group: string } }[];
-  scenes: { id: string; name: string; description?: string }[];
+  scenes: { id: string; name: string; description?: string; hold?: boolean }[];
   channels: Channel[];
   agents: { id: string; name: string }[];
   devices: UiDevice[];
@@ -123,6 +123,8 @@ async function request<T = unknown>(path: string, body?: unknown): Promise<T> {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
+  }).catch(() => {
+    throw new Error("Can't reach the control server. Try again in a moment.");
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || res.statusText);

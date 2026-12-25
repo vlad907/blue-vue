@@ -44,6 +44,8 @@ export class DeviceManager {
   private lastInputs: Record<string, { input: string; at: string }> = {};
   /** TVs that didn't answer "on" and are still being tried in the background. */
   private waking = new Map<string, NodeJS.Timeout>();
+  /** Told about every command and whether it went through, so a scene knows when somebody changed what it set. */
+  onCommand?: (deviceId: string, command: string, params: Record<string, unknown>, ok: boolean) => void;
 
   constructor(
     private profiles: ProfileLibrary,
@@ -147,6 +149,16 @@ export class DeviceManager {
   }
 
   async execute(deviceId: string, command: string, params: Record<string, unknown> = {}) {
+    let ok = false;
+    try {
+      await this.send(deviceId, command, params);
+      ok = true;
+    } finally {
+      this.onCommand?.(deviceId, command, params, ok);
+    }
+  }
+
+  private async send(deviceId: string, command: string, params: Record<string, unknown>) {
     const rt = this.runtime(deviceId);
     // "On" is the same patient job wherever it comes from: a wall card, a room card, a remote or a scene.
     const power = rt.profile.capabilities.power as { on?: string; off?: string } | undefined;
@@ -326,7 +338,7 @@ export class DeviceManager {
       if (!def) continue;
       for (const pc of this.wallPcs(rt.device.id)) {
         if (!pc.screens.length) continue;
-        jobs.push(this.execute(rt.device.id, action === "off" ? def.black : def.show, { [def.param]: pc.id }).then(() => undefined, (err) => {
+        jobs.push((action === "off" ? this.execute(rt.device.id, def.black, { [def.param]: pc.id }) : this.send(rt.device.id, def.show, { [def.param]: pc.id })).then(() => undefined, (err) => {
           throw new Error(`wall PC ${pc.name}: ${err instanceof Error ? err.message : err}`);
         }));
       }
@@ -354,8 +366,9 @@ export class DeviceManager {
     const rt = this.runtimes.get(link.device);
     const def = rt?.profile.capabilities.pcScreens;
     if (!rt || !def) return;
+    // Screens coming back show what they showed before, so that isn't reported as a change.
     const run = (pc: string, command: string, params: Record<string, unknown>) =>
-      this.execute(link.device, command, params).catch((err) => {
+      (black ? this.execute(link.device, command, params) : this.send(link.device, command, params)).catch((err) => {
         throw new Error(`wall PC ${pc}: ${err instanceof Error ? err.message : err}`);
       });
     if (link.pc) return run(link.pc, black ? def.black : def.show, { [def.param]: link.pc });

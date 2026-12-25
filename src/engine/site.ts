@@ -96,7 +96,7 @@ export const SiteSchema = z.object({
       powerOnInput: z.string().optional(),
     }))
     .default([]),
-  scenes: z.array(z.object({ id: Id, name: z.string(), description: z.string().optional(), steps: z.array(SceneStep) })).default([]),
+  scenes: z.array(z.object({ id: Id, name: z.string(), description: z.string().optional(), /** Has to be held on the panel (absent: decided by what it does, see heldScene). */ hold: z.boolean().optional(), steps: z.array(SceneStep) })).default([]),
   channels: z
     .array(z.object({
       number: z.number().int().positive(),

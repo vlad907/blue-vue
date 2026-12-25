@@ -40,10 +40,13 @@ interface PickProps {
   onClick?: () => void;
   /** For a choice that takes a while: the tile shows a moving bar until it settles. */
   onAct?: () => Promise<unknown>;
+  /** With `onAct`: has to be held, like "All off". */
+  hold?: boolean;
+  disabled?: boolean;
   children?: ReactNode;
 }
 
-export function Pick({ name, note, icon, active, className = "", onClick, onAct, children }: PickProps) {
+export function Pick({ name, note, icon, active, className = "", onClick, onAct, hold, disabled, children }: PickProps) {
   const cls = `pick${active ? " active" : ""}${icon ? " with-icon" : ""} ${className}`;
   const inside = (
     <>
@@ -55,5 +58,5 @@ export function Pick({ name, note, icon, active, className = "", onClick, onAct,
       </span>
     </>
   );
-  return onAct ? <ActionButton className={cls} onAct={onAct}>{inside}</ActionButton> : <button className={cls} aria-pressed={active} onClick={onClick}>{inside}</button>;
+  return onAct ? <ActionButton className={cls} onAct={onAct} hold={hold} disabled={disabled}>{inside}</ActionButton> : <button className={cls} aria-pressed={active} onClick={onClick}>{inside}</button>;
 }

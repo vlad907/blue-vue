@@ -115,6 +115,8 @@ export const Command = z.object({
   simulatorSets: z.record(z.string()).optional(),
   parse: z.array(ParseRule).optional(), // applied to request/response replies (http, adb)
   hidden: z.boolean().optional(), // internal helper, not offered in scene builder
+  // Using it doesn't change what a scene set up (volume, mute, restarting a video), so the scene stays "On now".
+  keepsScene: z.boolean().optional(),
 });
 export type Command = z.infer<typeof Command>;
 

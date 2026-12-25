@@ -30,7 +30,7 @@ export interface Site {
   rooms: { id: string; name: string }[];
   devices: SiteDevice[];
   groups: SiteGroup[];
-  scenes: { id: string; name: string; description?: string; steps: SceneStep[] }[];
+  scenes: { id: string; name: string; description?: string; hold?: boolean; steps: SceneStep[] }[];
   channels: { number: number; name: string; callSign?: string; stationId?: string; logo?: string; category?: string }[];
   agents: { id: string; name: string; token?: string }[];
 }

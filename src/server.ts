@@ -9,6 +9,7 @@ import type { Updater } from "./admin/update.ts";
 import type { Config } from "./config.ts";
 import type { Engine } from "./engine/index.ts";
 import type { Capabilities } from "./engine/profile-schema.ts";
+import { heldScene } from "./engine/scenes.ts";
 import type { GracenoteGuide } from "./guide/gracenote.ts";
 import type { InterfaceListener } from "./listen.ts";
 import { NdiReader, NdiUnavailable } from "./ndi/receiver.ts";
@@ -90,7 +91,7 @@ export async function buildServer({ cfg, state, engine, guide, network, ndi = ne
       simulate: cfg.simulate,
       rooms: site.rooms,
       groups: site.groups,
-      scenes: site.scenes.map(({ id, name, description }) => ({ id, name, description })),
+      scenes: site.scenes.map((s) => ({ id: s.id, name: s.name, description: s.description, hold: heldScene(s, site, engine.profiles) })),
       channels: site.channels,
       agents: site.agents.map(({ id, name }) => ({ id, name })),
       devices: site.devices.map(({ id, name, profile, location, room, everyRoom, settings, preview, streams, touch, sound, speakers }) => ({ id, name, profile, location, room, everyRoom, settings, preview: !!preview, streams, touch, sound, speakers })),

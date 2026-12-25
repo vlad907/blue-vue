@@ -505,6 +505,18 @@ button.small { padding: 4px 10px; font-size: 13px; font-weight: 600; border-radi
 .round.off { width: auto; min-width: 56px; padding: 0 18px; border-radius: 999px; background: rgba(248, 113, 113, .26); color: #fee2e2; font-weight: 600; margin-left: 8px; }
 .round.off .action-label { display: flex; align-items: center; gap: 8px; }
 
+/* The server is out of reach: the page goes grey and a note floats over it, so nothing moves. */
+.panel-body.offline { pointer-events: none; }
+.panel-body.offline > .view { opacity: .35; filter: grayscale(1); }
+.panel-body.offline > .nowbar > * { opacity: .35; filter: grayscale(1); }
+.offline-note {
+  position: fixed; left: 50%; bottom: calc(var(--now) + 20px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 20; width: max-content; max-width: 90vw;
+  display: flex; flex-direction: column; gap: 2px; padding: 14px 22px; border-radius: 16px; background: #3a1d26; border: 1px solid rgba(248, 113, 113, .5); text-align: center;
+}
+.offline-note b { font-weight: 600; }
+.offline-note span { color: var(--muted); font-size: 15px; }
+.action:disabled:not(.busy) { opacity: .45; cursor: default; }
+
 /* Home: scenes as favourites, then a big round button for each thing the room can do. */
 .home { display: flex; flex-direction: column; gap: 28px; padding-top: 8px; }
 .favourites { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
@@ -559,18 +571,19 @@ button.small { padding: 4px 10px; font-size: 13px; font-weight: 600; border-radi
 }
 @media (max-width: 800px) { .touch .remote { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 600px) {
-  .touch { --now: 76px; }
+  .touch { --now: 112px; }
   .touch .appbar { flex-wrap: wrap; gap: 6px 10px; }
   .room-name { font-size: 22px; }
   .crumbs { order: 3; flex-basis: 100%; }
   .nowbar { padding-left: 8px; padding-right: 8px; gap: 2px; }
-  .now-part { padding: 4px 6px; gap: 8px; }
-  .now-part .glyph, .now-part small { display: none; }
+  /* Too narrow for one row: what is playing goes on top, each half with its label, and the keys under it. */
+  .nowbar { flex-wrap: wrap; row-gap: 4px; padding-top: 6px; padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
+  .now-part { flex: 1 1 0; min-height: 44px; padding: 2px 8px; }
+  .now-part .glyph { display: none; }
   .now-part b { font-size: 14px; }
-  .now-keys { gap: 6px; }
+  .now-keys { gap: 8px; flex: 1 0 100%; justify-content: flex-end; }
   .round { width: 48px; height: 48px; }
-  .round.off { min-width: 48px; padding: 0 12px; margin-left: 2px; }
-  .off-label { display: none; }
+  .round.off { padding: 0 16px; }
   .disc { width: 96px; height: 96px; }
   .disc .glyph { width: 36px; height: 36px; }
   .home-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 6px; }

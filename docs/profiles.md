@@ -119,6 +119,8 @@ A `[name]` inside a path is filled in first, so a state key that contains a para
 
 An argument starting with `@` is read from the context instead of written literally: `clamp:@settings.min:100`, `default:@value.sourceError`.
 
+**Commands that don't end a scene.** The panel marks a scene as on until somebody changes a device the scene set. Give a command `keepsScene: true` when using it shouldn't count as a change, as the volume and mute commands in `atlas-atmosphere.yaml` do.
+
 **Read, change one value, send it all back.** Some devices only accept a whole list (the mosaic engine's sound outputs). Make a hidden command that reads the list into state with `parse`, then call it as the first step and send the patched list in the second, as `audio_volume` in `mosaic-engine.yaml` does. The read happens right before the write, so changes made elsewhere in the meantime are kept.
 
 ## Reading state
