@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, soundLinks, type Control, type Ui, type UiDevice, type UiProfile } from "../api.ts";
+import { LEVEL_EVERY, LEVEL_WAIT, draggedLevel, nextLevel } from "../level.ts";
 import { ICONS } from "../routes.ts";
 import { Icon } from "./Icon.tsx";
 import { Pick, TileGrid } from "./Tiles.tsx";
@@ -144,14 +145,11 @@ export function ZoneSource({ zones, toast, wall }: { zones: Zone[]; toast: strin
   );
 }
 
-/** How far one press of minus or plus moves a level, in the device's own units: about a fortieth of its range. */
-export const levelStep = (min: number, max: number) => Math.max(1, Math.round((max - min) / 40));
-
 /**
  * Runs `fn` once on press and again and again while the press is held, for the volume keys.
- * A keyboard's Enter or Space runs it once.
+ * `fn` is told whether it is such a repeat. A keyboard's Enter or Space runs it once.
  */
-export function useRepeat(fn: () => void) {
+export function useRepeat(fn: (held: boolean) => void) {
   const timers = useRef<{ wait?: number; every?: number }>({});
   const latest = useRef(fn);
   latest.current = fn;
@@ -164,17 +162,17 @@ export function useRepeat(fn: () => void) {
     onPointerDown: (e: React.PointerEvent) => {
       if (e.button !== 0) return;
       stop();
-      latest.current();
+      latest.current(false);
       timers.current.wait = window.setTimeout(() => {
-        timers.current.every = window.setInterval(() => latest.current(), 140);
-      }, 420);
+        timers.current.every = window.setInterval(() => latest.current(true), LEVEL_EVERY);
+      }, LEVEL_WAIT);
     },
     onPointerUp: stop,
     onPointerLeave: stop,
     onPointerCancel: stop,
     onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
     onKeyDown: (e: React.KeyboardEvent) => {
-      if ((e.key === "Enter" || e.key === " ") && !e.repeat) latest.current();
+      if ((e.key === "Enter" || e.key === " ") && !e.repeat) latest.current(false);
     },
   };
 }
@@ -183,7 +181,7 @@ export function useRepeat(fn: () => void) {
  * A zone's volume as staff think of it: a thick bar that fills like a meter with a number from
  * 0 to 100 in it, a big minus and plus, and a mute button. The number is only how the level is
  * shown; what goes to the device is still its own value (dB on the Atlas), in whole steps.
- * A tap on the bar does nothing, so a stray touch can't jump the level; it can be dragged.
+ * A tap on the bar does nothing, so a stray touch can't jump the level; it can be dragged, at half pace.
  */
 function LevelBar({ zone }: { zone: Zone }) {
   const { state, act } = useApp();
@@ -192,7 +190,6 @@ function LevelBar({ zone }: { zone: Zone }) {
   const pending = useRef<number>();
   const drag = useRef<{ x: number; from: number; moved: boolean; sent: number }>();
   const span = level.max - level.min || 1;
-  const step = levelStep(level.min, level.max);
   const value = target ?? level.gain;
   const shown = value === undefined ? undefined : Math.round(((value - level.min) / span) * 100);
 
@@ -209,9 +206,9 @@ function LevelBar({ zone }: { zone: Zone }) {
     setTarget(next);
     void act(() => level.setGain(next));
   };
-  const nudge = (dir: number) => send((pending.current !== undefined && target !== undefined ? pending.current : level.gain ?? level.min) + dir * step);
-  const down = useRepeat(() => nudge(-1));
-  const up = useRepeat(() => nudge(1));
+  const nudge = (dir: number, held: boolean) => send(nextLevel(pending.current !== undefined && target !== undefined ? pending.current : level.gain ?? level.min, level.min, level.max, dir, held));
+  const down = useRepeat((held) => nudge(-1, held));
+  const up = useRepeat((held) => nudge(1, held));
 
   const bar = {
     onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
@@ -222,11 +219,12 @@ function LevelBar({ zone }: { zone: Zone }) {
     onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
       const d = drag.current;
       if (!d) return;
-      const dx = e.clientX - d.x;
+      let dx = e.clientX - d.x;
       // Only a real drag counts: a tap, or a finger that wobbles, leaves the level where it is.
       if (!d.moved && Math.abs(dx) < 10) return;
-      d.moved = true;
-      const next = Math.min(level.max, Math.max(level.min, Math.round(d.from + (dx / e.currentTarget.clientWidth) * span)));
+      // It starts from where the drag began to count, so it doesn't open with a jump.
+      if (!d.moved) { d.moved = true; d.x = e.clientX; dx = 0; }
+      const next = draggedLevel(d.from, dx, e.currentTarget.clientWidth, level.min, level.max);
       pending.current = next;
       setTarget(next);
       if (Date.now() - d.sent > 200) {

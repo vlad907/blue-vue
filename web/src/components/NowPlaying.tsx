@@ -1,12 +1,13 @@
 import { api } from "../api.ts";
 import { useApp } from "../context.tsx";
+import { nextLevel } from "../level.ts";
 import { ICONS, go } from "../routes.ts";
 import { useScope } from "../scope.ts";
 import { isOn } from "../template.ts";
 import { Icon } from "./Icon.tsx";
 import { ActionButton } from "./Motion.tsx";
 import { streamLabel, wallShown } from "./MosaicPanel.tsx";
-import { levelStep, useRepeat, zoneLevel, zoneNow } from "./ZoneSound.tsx";
+import { useRepeat, zoneLevel, zoneNow } from "./ZoneSound.tsx";
 
 // The bar along the bottom of every screen: what the room is watching and
 // listening to, with volume, mute and "off" always in reach, so a volume change
@@ -55,10 +56,10 @@ export function NowPlaying() {
     if (failed.length) throw new Error(failed.join("; "));
   };
   // Each press moves every zone of the room one step from where it is; holding repeats.
-  const nudge = (dir: number) =>
-    act(() => settle(zones.filter((z) => z.level.canGain).map((z) => z.level.setGain(Math.min(z.level.max, Math.max(z.level.min, (z.level.gain ?? z.level.min) + dir * levelStep(z.level.min, z.level.max)))))));
-  const down = useRepeat(() => void nudge(-1));
-  const up = useRepeat(() => void nudge(1));
+  const nudge = (dir: number, held: boolean) =>
+    act(() => settle(zones.filter((z) => z.level.canGain).map((z) => z.level.setGain(nextLevel(z.level.gain ?? z.level.min, z.level.min, z.level.max, dir, held)))));
+  const down = useRepeat((held) => void nudge(-1, held));
+  const up = useRepeat((held) => void nudge(1, held));
   const mute = () => act(() => settle(zones.filter((z) => z.level.canMute).map((z) => z.level.setMute(!allMuted))), allMuted ? `${scope.name} unmuted` : `${scope.name} muted`);
   // Off: the room's walls, and its loose screens. For the whole venue this is the same switch as TV power's.
   const off = () =>
