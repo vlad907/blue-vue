@@ -1,6 +1,7 @@
 import { api } from "../api.ts";
 import { Icon } from "../components/Icon.tsx";
 import { Pick, TileGrid, balanced, useWidth } from "../components/Tiles.tsx";
+import { Touchdown } from "../components/Touchdown.tsx";
 import { WrappedPictures } from "../components/WrappedPictures.tsx";
 import { useApp } from "../context.tsx";
 import { HIDDEN_BY, PAGES, go, type PageId } from "../routes.ts";
@@ -33,6 +34,7 @@ export function Home() {
   return (
     <div className="home">
       <WrappedPictures />
+      <Touchdown />
       {ui.scenes.length > 0 && shown("scenes") && (
         <section aria-label="Scenes">
           <h4>Scenes</h4>

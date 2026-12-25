@@ -1,0 +1,76 @@
+id: live-odds
+name: Live Odds (touchdown on every screen)
+category: other
+description: >
+  The Live Odds app on the media server (1.4.0 or newer). It knows of a
+  touchdown before the cable picture shows it, keeps the new score back, and
+  offers the touchdown here: staff press it when the TVs show it, and it sweeps
+  across every screen of the mosaic. Adding this device puts the Touchdown
+  buttons on the touch panel's Home page. Port 4777 must be open on the media
+  server.
+
+transport:
+  type: http
+  port: 4777
+  minGapMs: 0
+
+settings:
+  - { key: host, label: Media server IP address, type: string, required: true }
+  - { key: port, label: Port, type: integer, default: 4777 }
+
+commands:
+  read_offers:
+    label: Read the touchdowns on offer
+    hidden: true
+    steps: [{ http: { method: GET, path: /api/celebrate } }]
+    parse: &offers
+      - jsonPath: $.offers
+        set: { offers: "{{value}}" }
+      - jsonPath: $.playing
+        set: { playing: "{{value}}" }
+  touchdown:
+    label: Touchdown on every screen
+    steps:
+      - http: { method: POST, path: /api/celebrate, body: "{}", headers: { Content-Type: application/json } }
+      - command: read_offers
+  play:
+    label: Play one touchdown on offer
+    hidden: true
+    params:
+      id: { type: string, label: Touchdown, optionsFrom: state.offers }
+    steps:
+      - http: { method: POST, path: /api/celebrate, body: '{"id": {{id | json}}}', headers: { Content-Type: application/json } }
+      - command: read_offers
+    simulatorSets: { offers: "{{state.sim.none}}" }
+  plain:
+    label: Touchdown on every screen, without a team
+    steps:
+      - http: { method: POST, path: /api/celebrate, body: '{"plain": true}', headers: { Content-Type: application/json } }
+      - command: read_offers
+  stop:
+    label: Stop the touchdown
+    steps:
+      - http: { method: DELETE, path: /api/celebrate }
+      - command: read_offers
+
+state:
+  playing: { type: boolean, label: Playing }
+
+capabilities:
+  touchdown: { play: play, param: id, plain: plain, stop: stop, offers: offers, playing: playing }
+
+polls:
+  - every: 1
+    steps: [{ http: { method: GET, path: /api/celebrate } }]
+    parse: *offers
+
+controls:
+  - { type: button, label: Touchdown, command: touchdown }
+  - { type: button, label: Stop, command: stop }
+  - { type: status, label: Playing, state: playing }
+
+simulator:
+  state:
+    playing: false
+    sim.none: []
+    offers: [{ id: demo-home-7, word: TOUCHDOWN, team: Tigers, league: NFL, score: "BRS 3, TIG 7" }]

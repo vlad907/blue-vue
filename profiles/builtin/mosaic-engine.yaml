@@ -122,6 +122,18 @@ commands:
       "groups.{{group}}.on": "false"
       "groups.{{group}}.canRestore": "false"
       "groups.{{group}}.slots": "{{state.sim.none}}"
+  # Across every canvas of the media server, whichever one this device is. Needs an engine from 2026-12-26 or newer.
+  touchdown:
+    label: Touchdown on every screen
+    params:
+      name: { type: string, label: Team (may be empty), default: "" }
+      color: { type: string, label: "Color, like #e31837", default: "#e31837" }
+    steps:
+      - http:
+          method: POST
+          path: /api/celebrate
+          body: '{"name": {{name | json}}, "color": {{color | json}}}'
+          headers: { Content-Type: application/json, X-Api-Key: "{{settings.apiKey}}" }
   restart_videos:
     label: Restart a wall's videos together
     params:
