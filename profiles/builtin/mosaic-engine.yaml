@@ -560,6 +560,8 @@ capabilities:
   # A TV wall's "All off" uses this for the wall PC named on it (Video walls in the admin).
   soundSource: { select: audio_source, param: source, outputParam: output, outputsFrom: audioOutputs, state: "audio.*.source", optionsFrom: streams }
   pcScreens: { black: pc_screens_off, show: pc_screens_on, param: endpoint, blackOne: screen_off, showOne: screen_on, screenParam: display }
+  # "All on" brings back what a wall was showing when its content is switched off.
+  wallContent: { set: content, param: group, onParam: "on" }
 
 controls:
   - type: group
