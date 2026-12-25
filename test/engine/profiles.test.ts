@@ -1093,3 +1093,88 @@ test("bad profiles and devices are reported, not fatal", () => {
     cleanup();
   }
 });
+
+test("All on brings back what a wall was showing, unless it is off on purpose or would cover another wall", async () => {
+  const seen: string[] = [];
+  const crop = (x: number, y: number, w: number, h: number) => ({ x, y, w, h });
+  const canvases: Record<string, any> = {
+    window: { groups: [{ id: "win", name: "Window", on: false, canRestore: true }], outputs: [{ id: "a", group: "win", crop: crop(0, 0, 100, 100) }] },
+    bar: {
+      groups: [
+        { id: "centre", name: "Centre", on: true, canRestore: false },
+        { id: "over", name: "Over the centre", on: false, canRestore: true },
+        { id: "beside", name: "Beside", on: false, canRestore: true },
+        { id: "never", name: "Never filled", on: false, canRestore: false },
+        { id: "closed", name: "Off on purpose", on: false, canRestore: true },
+      ],
+      outputs: [
+        { id: "a", group: "centre", crop: crop(0, 0, 200, 200) }, { id: "b", group: "over", crop: crop(50, 50, 50, 50) },
+        { id: "c", group: "beside", crop: crop(200, 0, 100, 200) }, { id: "d", group: "never", crop: crop(400, 0, 100, 100) }, { id: "e", group: "closed", crop: crop(600, 0, 100, 100) },
+      ],
+    },
+  };
+  const engine = createHttpServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      const url = new URL(req.url!, "http://x");
+      const canvas = canvases[url.searchParams.get("canvas") ?? ""];
+      const wall = /^\/api\/walls\/([^/]+)\/content$/.exec(url.pathname)?.[1];
+      if (req.method === "POST" && wall) {
+        seen.push(`${wall} ${JSON.parse(body).on}`);
+        Object.assign(canvas.groups.find((g: { id: string }) => g.id === wall), { on: true, canRestore: false });
+      } else if (req.method !== "GET") seen.push(`${req.method} ${req.url}`);
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify(url.pathname === "/api/control" ? { groups: canvas.groups } : url.pathname === "/api/outputs" || url.pathname === "/api/layout" ? canvas : {}));
+    });
+  });
+  await new Promise<void>((r) => engine.listen(0, "127.0.0.1", r));
+  const port = (engine.address() as { port: number }).port;
+  const { manager, state, cleanup } = setup();
+  try {
+    manager.apply(site({
+      rooms: [{ id: "front", name: "Front" }, { id: "main", name: "Main" }],
+      devices: [
+        { id: "mw", name: "Window", profile: "mosaic-engine", room: "front", settings: { host: "127.0.0.1", port, canvas: "window" } },
+        { id: "mb", name: "Bar", profile: "mosaic-engine", room: "main", settings: { host: "127.0.0.1", port, canvas: "bar" }, touch: { walls: { closed: { allOn: false } } } },
+        { id: "screen", name: "A device in the front room", profile: "mosaic-engine", room: "front", settings: { host: "127.0.0.1", port, canvas: "window" } },
+      ],
+      groups: [
+        { id: "linked", name: "Bar wall", kind: "wall", devices: [], mosaic: { device: "mb", group: "beside" } },
+        { id: "window", name: "Window", kind: "wall", devices: ["screen"] },
+      ],
+    }));
+    const setOutputs = () => { for (const [id, c] of [["mw", "window"], ["mb", "bar"], ["screen", "window"]]) manager.runtime(id).state.outputList = canvases[c].outputs; };
+    for (const id of ["mw", "mb", "screen"]) await manager.execute(id, "read_control");
+    setOutputs();
+    seen.length = 0;
+
+    // Off never touches content.
+    await manager.allWalls("off").catch(() => {});
+    assert.deepEqual(seen.filter((s) => / true$/.test(s)), []);
+    // A linked wall brings back only its own; one with no link, everything in the room it has to itself.
+    await manager.groupCapability("linked", "power", "on");
+    assert.deepEqual(seen.filter((s) => / true$/.test(s)), ["beside true"]);
+    await manager.groupCapability("window", "power", "on").catch(() => {}); // its device has no power of its own
+    assert.ok(seen.includes("win true"));
+    const switchOff = async () => {
+      for (const g of [canvases.window.groups[0], canvases.bar.groups[2]]) Object.assign(g, { on: false, canRestore: true });
+      for (const id of ["mw", "mb", "screen"]) await manager.execute(id, "read_control");
+      seen.length = 0;
+    };
+    await switchOff();
+    await manager.allWalls("on").catch(() => {});
+    const on = new Set(seen.filter((s) => / true$/.test(s)));
+    assert.deepEqual([...on].sort(), ["beside true", "win true"]);
+    assert.equal(String(state.state.devices.mw.state["groups.win.on"]), "true");
+    // Two that are both off and overlap: the bigger one comes on, and only that one.
+    await switchOff();
+    Object.assign(canvases.bar.groups[0], { on: false, canRestore: true });
+    await manager.execute("mb", "read_control");
+    await manager.allWalls("on").catch(() => {});
+    assert.ok(seen.includes("centre true") && !seen.includes("over true"));
+  } finally {
+    cleanup();
+    engine.close();
+  }
+});

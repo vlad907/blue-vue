@@ -68,7 +68,7 @@ export const soundLinks = (d: { sound?: SoundLink | SoundLink[] }): SoundLink[] 
 export interface Touch {
   hidden?: boolean;
   background?: boolean; // false: the background isn't offered on this canvas
-  walls?: Record<string, { hidden?: boolean; splits?: string[] }>;
+  walls?: Record<string, { hidden?: boolean; allOn?: boolean; splits?: string[] }>;
 }
 
 export interface Channel {

@@ -201,6 +201,9 @@ export const Capabilities = z
     soundSource: z.object({ select: z.string(), param: z.string(), outputParam: z.string(), outputsFrom: z.string(), state: z.string(), optionsFrom: z.string() }),
     // `blackOne` / `showOne` do the same for a single screen, numbered by `screenParam`.
     pcScreens: z.object({ black: z.string(), show: z.string(), param: z.string(), blackOne: z.string().optional(), showOne: z.string().optional(), screenParam: z.string().optional() }),
+    // Switches what one wall (`param`) shows on or off (`onParam`), keeping what it was. "All on"
+    // uses it so a wall whose content was switched off doesn't come back black.
+    wallContent: z.object({ set: z.string(), param: z.string(), onParam: z.string() }),
     // An encoder box whose picture can come out wrapped (its bottom at the top): the command that
     // clears it, and the state key that says how the picture looks. Bluvu watches the picture.
     pictureFix: z.object({ fix: z.string(), state: z.string() }),

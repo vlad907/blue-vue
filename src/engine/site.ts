@@ -45,7 +45,8 @@ const DeviceSchema = z.object({
       hidden: z.boolean().optional(),
       // false: staff aren't offered the canvas's background (a display that never uses one).
       background: z.boolean().optional(),
-      walls: z.record(z.object({ hidden: z.boolean().optional(), splits: z.array(z.string().min(1)).optional() })).optional(),
+      // `allOn: false`: "All on" leaves this wall's content off when it's off (absent: it comes back).
+      walls: z.record(z.object({ hidden: z.boolean().optional(), allOn: z.boolean().optional(), splits: z.array(z.string().min(1)).optional() })).optional(),
     })
     .optional(),
 });
