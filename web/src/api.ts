@@ -38,6 +38,7 @@ export interface UiProfile {
     power?: { on: string; off: string; state?: string };
     tuner?: { tune: string; param: string; state?: string };
     pictureFix?: { fix: string; state: string };
+    touchdown?: { play: string; param: string; plain: string; stop: string; offers: string; playing: string };
     layoutPresets?: { recall: string; param: string; optionsFrom?: string };
     [k: string]: unknown;
   };

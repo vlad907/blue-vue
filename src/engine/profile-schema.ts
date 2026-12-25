@@ -207,6 +207,9 @@ export const Capabilities = z
     // An encoder box whose picture can come out wrapped (its bottom at the top): the command that
     // clears it, and the state key that says how the picture looks. Bluvu watches the picture.
     pictureFix: z.object({ fix: z.string(), state: z.string() }),
+    // A touchdown across every screen, on the touch panel's Home page. `offers` is the state list of
+    // the ones the device knows of ({ id, word, team, league, score }), played with `play`; `plain` plays one without a team.
+    touchdown: z.object({ play: z.string(), param: z.string(), plain: z.string(), stop: z.string(), offers: z.string(), playing: z.string() }),
   })
   .partial();
 export type Capabilities = z.infer<typeof Capabilities>;

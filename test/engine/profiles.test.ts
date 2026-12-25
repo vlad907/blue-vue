@@ -1110,6 +1110,43 @@ test("bad profiles and devices are reported, not fatal", () => {
   }
 });
 
+test("Live Odds: its touchdowns are read, one is played by id, and what goes wrong is said", async () => {
+  const asked: string[] = [];
+  let offers = [{ id: "g1-home-7", word: "TOUCHDOWN", team: "49ers", league: "NFL", score: "DAL 0, SF 7" }];
+  let refuse = false;
+  const server = createHttpServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      if (req.method !== "GET") {
+        asked.push(`${req.method} ${body}`);
+        if (refuse) return void res.writeHead(502, { "Content-Type": "application/json" }).end('{"error":"Mosaic doesn\'t answer"}');
+        offers = [];
+      }
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify({ offers, playing: asked.length > 0 }));
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const { manager, state, cleanup } = setup();
+  try {
+    manager.apply(site({ devices: [{ id: "odds", name: "Live Odds", profile: "live-odds", settings: { host: "127.0.0.1", port: (server.address() as { port: number }).port } }] }));
+    await manager.execute("odds", "read_offers");
+    assert.deepEqual(state.state.devices.odds.state.offers, offers);
+    await manager.execute("odds", "play", { id: "g1-home-7" });
+    assert.deepEqual(state.state.devices.odds.state.offers, []);
+    assert.equal(state.state.devices.odds.state.playing, true);
+    await manager.execute("odds", "plain");
+    await manager.execute("odds", "stop");
+    assert.deepEqual(asked, ['POST {"id": "g1-home-7"}', 'POST {"plain": true}', "DELETE "]);
+    refuse = true;
+    await assert.rejects(() => manager.execute("odds", "touchdown"), /502|Mosaic/);
+  } finally {
+    cleanup();
+    server.close();
+  }
+});
+
 test("All on brings back what a wall was showing, unless it is off on purpose or would cover another wall", async () => {
   const seen: string[] = [];
   const crop = (x: number, y: number, w: number, h: number) => ({ x, y, w, h });
