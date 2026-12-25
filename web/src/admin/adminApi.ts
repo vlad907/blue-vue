@@ -139,6 +139,20 @@ export interface UpdateStatus {
   error?: string;
 }
 
+export interface AlertStatus {
+  enabled: boolean;
+  quiet: { from: string; to: string } | null;
+  checkIn: string;
+  topic: string;
+  server: string;
+  simulate: boolean;
+  broken: { text: string; since: number }[];
+  lastSent?: number;
+  error?: string;
+  checkedIn?: number;
+  checkInError?: string;
+}
+
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
     method,
@@ -186,6 +200,9 @@ export const adminApi = {
   network: () => call<NetworkInfo>("GET", "/api/admin/network"),
   update: (fresh = false) => call<UpdateStatus>("GET", `/api/admin/update${fresh ? "?fresh=1" : ""}`),
   startUpdate: () => call<UpdateStatus>("POST", "/api/admin/update"),
+  alerts: () => call<AlertStatus>("GET", "/api/admin/alerts"),
+  saveAlerts: (settings: Pick<AlertStatus, "enabled" | "quiet" | "checkIn">, newTopic = false) => call<AlertStatus>("PUT", "/api/admin/alerts", { ...settings, newTopic }),
+  testAlert: () => call<AlertStatus>("POST", "/api/admin/alerts/test"),
   setNetwork: (interfaces: string[], force = false) => call<{ status: ListenStatus }>("PUT", "/api/admin/network", { interfaces, force }),
   learnIr: (location: string, irHost: string) => call<{ pronto: string }>("POST", "/api/admin/ir/learn", { location, irHost }),
   profiles: () => call<ProfileEntry[]>("GET", "/api/v2/profiles"),

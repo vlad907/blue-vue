@@ -210,3 +210,22 @@ test("admin: a box shared by every room keeps that choice, and the touch panel i
     await cleanup();
   }
 });
+
+test("admin: phone alerts need a session, are off at first, and their topic is on no open page or backup", async () => {
+  const { call, signOut, cleanup } = await setup();
+  try {
+    assert.equal((await call("GET", "/api/admin/alerts")).status, 401);
+    await call("POST", "/api/admin/setup", { password: "correct horse" });
+    assert.deepEqual([(await call("GET", "/api/admin/alerts")).json.enabled, (await call("GET", "/api/admin/alerts")).json.topic], [false, ""]);
+    assert.equal((await call("PUT", "/api/admin/alerts", { enabled: true, checkIn: "http://plain.example" })).status, 400);
+    assert.equal((await call("PUT", "/api/admin/alerts", { enabled: true, quiet: { from: "25:00", to: "09:00" } })).status, 400);
+    const { topic } = (await call("PUT", "/api/admin/alerts", { enabled: true })).json;
+    assert.match(topic, /^bluvu-[0-9a-f]{24}$/);
+    const backup = JSON.stringify((await call("GET", "/api/admin/export")).json);
+    signOut();
+    for (const body of [backup, ...(await Promise.all(["/api/ui", "/api/v2/site", "/api/state"].map(async (p) => JSON.stringify((await call("GET", p)).json))))]) assert.ok(!body.includes(topic));
+    assert.equal((await call("POST", "/api/admin/alerts/test")).status, 401);
+  } finally {
+    await cleanup();
+  }
+});

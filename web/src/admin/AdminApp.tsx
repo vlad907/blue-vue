@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { adminApi } from "./adminApi.ts";
 import { Agents } from "./Agents.tsx";
+import { Alerts } from "./Alerts.tsx";
 import { Backup, Settings } from "./Backup.tsx";
 import { Channels } from "./Channels.tsx";
 import { Devices } from "./Devices.tsx";
@@ -27,6 +28,7 @@ const PAGES = [
   { id: "channels", label: "Channels" },
   { id: "agents", label: "Wall PCs" },
   { id: "profiles", label: "Device types" },
+  { id: "alerts", label: "Phone alerts" },
   { id: "backup", label: "Backup" },
   { id: "settings", label: "Settings" },
 ] as const;
@@ -123,6 +125,7 @@ function Shell({ onSignOut }: { onSignOut: () => void }) {
         {page === "channels" && <Channels />}
         {page === "agents" && <Agents />}
         {page === "profiles" && <Profiles />}
+        {page === "alerts" && <Alerts />}
         {page === "backup" && <Backup />}
         {page === "settings" && <Settings onSignOut={onSignOut} />}
       </main>
