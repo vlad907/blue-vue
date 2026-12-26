@@ -1,0 +1,8 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: bluvu-cloud
+spec:
+  secretName: bluvu-cloud-tls
+  dnsNames: [remote.bluvu.video, "*.remote.bluvu.video"]
+  issuerRef: { kind: ClusterIssuer, name: letsencrypt-dns }

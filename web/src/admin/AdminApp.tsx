@@ -3,6 +3,7 @@ import { adminApi } from "./adminApi.ts";
 import { Agents } from "./Agents.tsx";
 import { Alerts } from "./Alerts.tsx";
 import { Backup, Settings } from "./Backup.tsx";
+import { Cloud } from "./Cloud.tsx";
 import { Channels } from "./Channels.tsx";
 import { Devices } from "./Devices.tsx";
 import { DraftProvider, SaveBar, useDraft } from "./draft.tsx";
@@ -29,6 +30,7 @@ const PAGES = [
   { id: "agents", label: "Wall PCs" },
   { id: "profiles", label: "Device types" },
   { id: "alerts", label: "Phone alerts" },
+  { id: "cloud", label: "Remote control" },
   { id: "backup", label: "Backup" },
   { id: "settings", label: "Settings" },
 ] as const;
@@ -126,6 +128,7 @@ function Shell({ onSignOut }: { onSignOut: () => void }) {
         {page === "agents" && <Agents />}
         {page === "profiles" && <Profiles />}
         {page === "alerts" && <Alerts />}
+        {page === "cloud" && <Cloud />}
         {page === "backup" && <Backup />}
         {page === "settings" && <Settings onSignOut={onSignOut} />}
       </main>

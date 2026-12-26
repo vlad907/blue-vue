@@ -1,0 +1,40 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bluvu-cloud
+spec:
+  # No "replicas" here: the autoscaler in scaling.yaml decides.
+  selector: { matchLabels: { app: bluvu-cloud } }
+  strategy:
+    rollingUpdate: { maxUnavailable: 0, maxSurge: 1 } # the new copy is ready before an old one goes
+  template:
+    metadata:
+      labels: { app: bluvu-cloud }
+    spec:
+      automountServiceAccountToken: false
+      # It stops by moving its venues to the other copies, which takes about 10 seconds.
+      terminationGracePeriodSeconds: 45
+      topologySpreadConstraints:
+        - { maxSkew: 1, topologyKey: kubernetes.io/hostname, whenUnsatisfiable: ScheduleAnyway, labelSelector: { matchLabels: { app: bluvu-cloud } } }
+      securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: cloud
+          image: bluvu-cloud
+          ports:
+            - { name: public, containerPort: 8080 }
+            - { name: internal, containerPort: 8081 }
+          env:
+            - name: POD_ADDRESS
+              valueFrom: { fieldRef: { fieldPath: status.podIP } }
+            - { name: PROXY_HOPS, value: "1" } # Traefik
+            # Times the most copies in scaling.yaml, this must fit what the database allows.
+            - { name: DATABASE_CONNECTIONS, value: "4" }
+          envFrom:
+            - secretRef: { name: bluvu-cloud }
+          readinessProbe: { httpGet: { path: /readyz, port: internal }, periodSeconds: 3, timeoutSeconds: 3, failureThreshold: 3 }
+          livenessProbe: { httpGet: { path: /healthz, port: internal }, periodSeconds: 10, timeoutSeconds: 5, failureThreshold: 6 }
+          startupProbe: { httpGet: { path: /healthz, port: internal }, periodSeconds: 2, failureThreshold: 60 }
+          resources:
+            requests: { cpu: 100m, memory: 192Mi }
+            limits: { memory: 512Mi }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }

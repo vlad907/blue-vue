@@ -1,0 +1,17 @@
+# The whole thing on one computer, with its own database and Traefik: see try.sh.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: bluvu-cloud
+resources: [../base, postgres.yaml, traefik.yaml]
+images: [{ name: bluvu-cloud, newTag: local }]
+secretGenerator:
+  - name: bluvu-cloud
+    literals:
+      - PUBLIC_URL=http://remote.localhost:8088
+      - DATABASE_URL=postgres://postgres:local@postgres/bluvu
+      - INTERNAL_SECRET=only-for-trying-this-on-one-computer-0000
+patches:
+  - target: { kind: Ingress, name: bluvu-cloud }
+    patch: |-
+      - { op: replace, path: /spec/rules/0/host, value: remote.localhost }
+      - { op: replace, path: /spec/rules/1/host, value: "*.remote.localhost" }

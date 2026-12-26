@@ -1,0 +1,13 @@
+# Traefik, since ingress-nginx is retired. WebSockets need no settings there.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: bluvu-cloud
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: remote.bluvu.video
+      http: &to
+        paths: [{ path: /, pathType: Prefix, backend: { service: { name: bluvu-cloud, port: { name: http } } } }]
+    - host: "*.remote.bluvu.video"
+      http: *to

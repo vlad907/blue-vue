@@ -1,0 +1,38 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: traefik }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: traefik }
+rules:
+  - { apiGroups: [""], resources: [services, secrets, nodes, configmaps, namespaces], verbs: [get, list, watch] }
+  - { apiGroups: [discovery.k8s.io], resources: [endpointslices], verbs: [get, list, watch] }
+  - { apiGroups: [networking.k8s.io], resources: [ingresses, ingressclasses], verbs: [get, list, watch] }
+  - { apiGroups: [networking.k8s.io], resources: [ingresses/status], verbs: [update] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: traefik }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: traefik }
+subjects: [{ kind: ServiceAccount, name: traefik }]
+---
+apiVersion: networking.k8s.io/v1
+kind: IngressClass
+metadata: { name: traefik }
+spec: { controller: traefik.io/ingress-controller }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: traefik }
+spec:
+  selector: { matchLabels: { app: traefik } }
+  template:
+    metadata: { labels: { app: traefik } }
+    spec:
+      serviceAccountName: traefik
+      containers:
+        - name: traefik
+          image: traefik:v3.6
+          args: [--providers.kubernetesingress, --entrypoints.web.address=:8000]
+          ports: [{ containerPort: 8000, hostPort: 80 }]

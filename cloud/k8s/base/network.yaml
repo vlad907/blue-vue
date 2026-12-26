@@ -1,0 +1,12 @@
+# The internal port is for the copies themselves (and the node's health checks), nobody else.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: bluvu-cloud
+spec:
+  podSelector: { matchLabels: { app: bluvu-cloud } }
+  policyTypes: [Ingress]
+  ingress:
+    - ports: [{ port: public }]
+    - from: [{ podSelector: { matchLabels: { app: bluvu-cloud } } }]
+      ports: [{ port: internal }]

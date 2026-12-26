@@ -83,6 +83,7 @@ export interface Ui {
   name: string;
   hiddenTabs: string[];
   simulate: boolean;
+  remote?: boolean; // opened from outside the venue, through the Bluvu cloud
   rooms: { id: string; name: string }[];
   groups: { id: string; name: string; kind: string; devices: string[]; columns?: number; mosaic?: { device: string; group: string } }[];
   scenes: { id: string; name: string; description?: string; hold?: boolean }[];
@@ -128,6 +129,8 @@ async function request<T = unknown>(path: string, body?: unknown): Promise<T> {
     throw new Error("Can't reach the control server. Try again in a moment.");
   });
   const data = await res.json().catch(() => ({}));
+  // From outside the venue: signed out, or no longer allowed in. The reload shows the sign-in page.
+  if (data.signIn) location.reload();
   if (!res.ok) throw new Error(data.error || res.statusText);
   return data as T;
 }
@@ -180,8 +183,9 @@ export function useLiveState() {
         const msg = JSON.parse(e.data);
         if (msg.type === "state") setState(msg.state);
       };
-      ws.onclose = () => {
+      ws.onclose = (e) => {
         setConnected(false);
+        if (e.code === 4401) return location.reload(); // outside the venue: signed out, or no longer allowed in
         if (!stopped) timer = window.setTimeout(connect, 2000);
       };
     };

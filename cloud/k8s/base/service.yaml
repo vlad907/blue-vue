@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: bluvu-cloud
+spec:
+  selector: { app: bluvu-cloud }
+  ports: [{ name: http, port: 80, targetPort: public }]

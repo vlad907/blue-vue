@@ -137,10 +137,13 @@ function Shell({ page, connected }: { page: PageId; connected: boolean }) {
           {!offline && unreachable > 0 && <span className="pill warn">{unreachable} offline</span>}
           {!offline && problems > 0 && <span className="pill bad">{problems} need setup</span>}
           {!offline && state.busy && <span className="pill warn">Running…</span>}
+          {/* The admin isn't reachable from outside the venue; the way back to the list of venues takes its place. */}
+          {ui.remote ? <a className="admin-link" href="/_cloud/venues" title="Your venues and account">Venues</a> : (
           <a className="admin-link" href="/admin" title="Set up devices, walls and scenes">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4.500v5M6 14.500v5" /></svg>
             <span>Admin</span>
           </a>
+          )}
         </div>
       </header>
       <div ref={body} className={`panel-body${offline ? " offline" : ""}`}>

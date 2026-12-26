@@ -139,6 +139,17 @@ export interface UpdateStatus {
   error?: string;
 }
 
+export interface CloudStatus {
+  paired: boolean;
+  connected: boolean;
+  since?: number;
+  cloud: string;
+  venue?: string;
+  address?: string;
+  watching: boolean;
+  error?: string;
+}
+
 export interface AlertStatus {
   enabled: boolean;
   quiet: { from: string; to: string } | null;
@@ -202,6 +213,9 @@ export const adminApi = {
   startUpdate: () => call<UpdateStatus>("POST", "/api/admin/update"),
   alerts: () => call<AlertStatus>("GET", "/api/admin/alerts"),
   saveAlerts: (settings: Pick<AlertStatus, "enabled" | "quiet" | "checkIn">, newTopic = false) => call<AlertStatus>("PUT", "/api/admin/alerts", { ...settings, newTopic }),
+  cloud: () => call<CloudStatus>("GET", "/api/admin/cloud"),
+  cloudPair: (url: string, code: string) => call<CloudStatus>("POST", "/api/admin/cloud", { url, code }),
+  cloudOff: () => call<CloudStatus>("DELETE", "/api/admin/cloud"),
   testAlert: () => call<AlertStatus>("POST", "/api/admin/alerts/test"),
   setNetwork: (interfaces: string[], force = false) => call<{ status: ListenStatus }>("PUT", "/api/admin/network", { interfaces, force }),
   learnIr: (location: string, irHost: string) => call<{ pronto: string }>("POST", "/api/admin/ir/learn", { location, irHost }),

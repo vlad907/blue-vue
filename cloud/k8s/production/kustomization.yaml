@@ -1,0 +1,15 @@
+# Needs, once per cluster: Traefik, cert-manager, and a ClusterIssuer called letsencrypt-dns (a
+# wildcard certificate can only be had through DNS). Copy secret.example.env to secret.env first.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: bluvu-cloud
+resources: [../base, certificate.yaml]
+images:
+  - { name: bluvu-cloud, newName: ghcr.io/vlad907/bluvu-cloud, newTag: "0.1.0" }
+secretGenerator:
+  - { name: bluvu-cloud, envs: [secret.env] }
+patches:
+  - target: { kind: Ingress, name: bluvu-cloud }
+    patch: |-
+      - { op: add, path: /spec/tls, value: [{ secretName: bluvu-cloud-tls, hosts: [remote.bluvu.video, "*.remote.bluvu.video"] }] }
+      - { op: add, path: /metadata/annotations, value: { traefik.ingress.kubernetes.io/router.entrypoints: websecure } }

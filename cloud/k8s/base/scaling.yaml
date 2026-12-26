@@ -1,0 +1,22 @@
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: bluvu-cloud
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: bluvu-cloud }
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+    - { type: Resource, resource: { name: cpu, target: { type: Utilization, averageUtilization: 150 } } } # of the 100m asked for
+    - { type: Resource, resource: { name: memory, target: { type: AverageValue, averageValue: 360Mi } } }
+  behavior:
+    # Fewer copies means moving venues, so it goes down slowly.
+    scaleDown: { stabilizationWindowSeconds: 600, policies: [{ type: Pods, value: 1, periodSeconds: 120 }] }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: bluvu-cloud
+spec:
+  maxUnavailable: 1
+  selector: { matchLabels: { app: bluvu-cloud } }

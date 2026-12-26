@@ -1,0 +1,5 @@
+{
+  "extends": "../tsconfig.json",
+  "include": ["src", "test", "../src/cloud/protocol.ts"],
+  "exclude": []
+}

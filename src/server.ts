@@ -6,6 +6,7 @@ import fastifyWebsocket from "@fastify/websocket";
 import { z } from "zod";
 import { registerAdminRoutes } from "./admin/routes.ts";
 import type { Updater } from "./admin/update.ts";
+import type { CloudLink } from "./cloud/connector.ts";
 import type { Config } from "./config.ts";
 import type { Engine } from "./engine/index.ts";
 import type { Capabilities } from "./engine/profile-schema.ts";
@@ -31,6 +32,8 @@ interface Deps {
   updater?: Updater;
   /** Messages to a phone when something breaks (tests can leave it out). */
   alerts?: AlertWatch;
+  /** Remote control through the Bluvu cloud (tests can leave it out). */
+  cloud?: CloudLink;
 }
 
 /** A stand-in picture for simulation mode: a moving bar, so the panel visibly refreshes. */
@@ -42,7 +45,7 @@ function simulatedPreview(name: string, stream: string) {
 
 export const WEB_DIST = join(APP_ROOT, "web", "dist");
 
-export async function buildServer({ cfg, state, engine, guide, network, ndi = new NdiReader(), updater, alerts = new AlertWatch(engine, state, cfg.dataDir) }: Deps) {
+export async function buildServer({ cfg, state, engine, guide, network, ndi = new NdiReader(), updater, alerts = new AlertWatch(engine, state, cfg.dataDir), cloud }: Deps) {
   const app = Fastify({ logger: { level: "warn" } });
   app.addHook("onClose", async () => ndi.stop());
   await app.register(fastifyWebsocket);
@@ -61,7 +64,7 @@ export async function buildServer({ cfg, state, engine, guide, network, ndi = ne
     );
   }
 
-  registerAdminRoutes(app, cfg, engine, alerts, network, updater);
+  registerAdminRoutes(app, cfg, engine, alerts, network, updater, cloud);
 
   app.setErrorHandler((err: Error & { statusCode?: number }, _req, reply) => {
     const status = err instanceof z.ZodError ? 400 : (err.statusCode ?? 500);

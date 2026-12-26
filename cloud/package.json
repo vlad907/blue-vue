@@ -1,0 +1,30 @@
+{
+  "name": "bluvu-cloud",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Remote control of Bluvu venues: accounts, permissions, subscriptions, and the way through to each venue",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "test": "node --import tsx --test --test-force-exit test/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node22 --external:pg-native --external:bufferutil --external:utf-8-validate --banner:js='import { createRequire as __r } from \"node:module\"; const require = __r(import.meta.url);' --define:process.env.BUILD_VERSION='\"0.1.0\"' --outfile=dist/server.mjs"
+  },
+  "engines": { "node": ">=22" },
+  "dependencies": {
+    "@fastify/formbody": "^9.0.2",
+    "fastify": "^5.12.10",
+    "pg": "^8.23.1",
+    "ws": "^8.23.4",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "@types/pg": "^8.15.0",
+    "@types/ws": "^8.18.2",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3"
+  }
+}

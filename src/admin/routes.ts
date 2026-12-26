@@ -9,6 +9,7 @@ import { lintScenes } from "../engine/site-lint.ts";
 import { AdminAuth, COOKIE, readCookie, sessionCookie } from "./auth.ts";
 import { registerProfileRoutes } from "./profile-routes.ts";
 import { Updater, updateDataDir } from "./update.ts";
+import type { CloudLink } from "../cloud/connector.ts";
 import { AlertSettingsSchema, type AlertWatch } from "../watch/alerts.ts";
 import { type InterfaceListener, listNics, resolveInterfaces } from "../listen.ts";
 
@@ -17,7 +18,7 @@ const hashOf = (site: Site) => createHash("sha256").update(JSON.stringify(site))
 const BACKUP_FORMAT = "blue-vue-backup";
 
 /** Admin API: everything that changes the site. Every route except login/setup needs a session. */
-export function registerAdminRoutes(app: FastifyInstance, cfg: Config, engine: Engine, alerts: AlertWatch, network?: () => InterfaceListener | undefined, updater = new Updater({ dataDir: updateDataDir(cfg.file) })) {
+export function registerAdminRoutes(app: FastifyInstance, cfg: Config, engine: Engine, alerts: AlertWatch, network?: () => InterfaceListener | undefined, updater = new Updater({ dataDir: updateDataDir(cfg.file) }), cloud?: CloudLink) {
   const auth = new AdminAuth(cfg.dataDir);
   const sessionOf = (req: FastifyRequest) => readCookie(req.headers.cookie, COOKIE);
   const fail = (status: number, message: string) => Object.assign(new Error(message), { statusCode: status });
@@ -94,6 +95,26 @@ export function registerAdminRoutes(app: FastifyInstance, cfg: Config, engine: E
         throw fail(502, `The test didn't go out: ${(err as Error).message}`);
       }
       return alerts.status();
+    });
+
+    // --- Remote control through the Bluvu cloud ----------------------------------
+    const link = () => {
+      if (!cloud) throw fail(409, "This server can't be connected to the Bluvu cloud");
+      return cloud;
+    };
+    admin.get("/api/admin/cloud", async () => link().status());
+    admin.post("/api/admin/cloud", async (req) => {
+      const { url, code } = z.object({ url: z.string().url("Type the cloud's whole address, starting with https://"), code: z.string().min(4) }).parse(req.body);
+      try {
+        await link().pair(url, code);
+      } catch (err) {
+        throw fail(400, (err as Error).message);
+      }
+      return link().status();
+    });
+    admin.delete("/api/admin/cloud", async () => {
+      link().forget();
+      return link().status();
     });
 
     // --- Which network cards Blue Vue answers on ---------------------------------

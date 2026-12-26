@@ -1,3 +1,4 @@
+import { CloudLink } from "./cloud/connector.ts";
 import { listenInterfaces, loadConfig } from "./config.ts";
 import { ensureSite } from "./engine/bootstrap.ts";
 import { startEngine } from "./engine/index.ts";
@@ -26,18 +27,22 @@ watch.start();
 const alerts = new AlertWatch(engine, state, cfg.dataDir);
 alerts.start();
 
+const cloud = new CloudLink(engine, state, cfg.dataDir);
+
 let listener: InterfaceListener | undefined;
-const app = await buildServer({ cfg, state, engine, guide, alerts, network: () => listener });
+const app = await buildServer({ cfg, state, engine, guide, alerts, cloud, network: () => listener });
 await app.ready();
 listener = new InterfaceListener(app.server, cfg.server.port);
 await listener.apply(listenInterfaces(cfg));
 for (const p of listener.status().problems) console.warn(`[server] ${p}`);
+cloud.start(app);
 console.log(`[server] ${engine.site().name} control panel at http://localhost:${cfg.server.port}`);
 
 for (const sig of ["SIGINT", "SIGTERM"] as const) {
   process.on(sig, async () => {
     watch.stop();
     alerts.stop();
+    cloud.stop();
     engine.stop();
     guide.stop();
     listener?.close();

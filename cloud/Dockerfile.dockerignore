@@ -1,0 +1,5 @@
+*
+!cloud/package.json
+!cloud/package-lock.json
+!cloud/src
+!src/cloud/protocol.ts
