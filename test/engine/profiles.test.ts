@@ -1113,6 +1113,7 @@ test("bad profiles and devices are reported, not fatal", () => {
 test("Live Odds: its touchdowns are read, one is played by id, and what goes wrong is said", async () => {
   const asked: string[] = [];
   let offers = [{ id: "g1-home-7", word: "TOUCHDOWN", team: "49ers", league: "NFL", score: "DAL 0, SF 7" }];
+  let walls: { id: string; name: string; on: boolean }[] | undefined;
   let refuse = false;
   const server = createHttpServer((req, res) => {
     let body = "";
@@ -1120,11 +1121,12 @@ test("Live Odds: its touchdowns are read, one is played by id, and what goes wro
     req.on("end", () => {
       if (req.method !== "GET") {
         asked.push(`${req.method} ${body}`);
+        if (req.url === "/api/walls") walls = [{ id: "canvas-1", name: "Inside bar", on: true }, { id: "canvas-2", name: "Window", on: false }];
         if (refuse) return void res.writeHead(502, { "Content-Type": "application/json" }).end('{"error":"Mosaic doesn\'t answer"}');
         offers = [];
       }
       res.setHeader("Content-Type", "application/json");
-      res.end(JSON.stringify({ offers, playing: asked.length > 0 }));
+      res.end(JSON.stringify({ offers, playing: asked.length > 0, ...(walls && { walls }) }));
     });
   });
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
@@ -1139,6 +1141,10 @@ test("Live Odds: its touchdowns are read, one is played by id, and what goes wro
     await manager.execute("odds", "plain");
     await manager.execute("odds", "stop");
     assert.deepEqual(asked, ['POST {"id": "g1-home-7"}', 'POST {"plain": true}', "DELETE "]);
+    assert.equal(state.state.devices.odds.state.walls, undefined); // Live Odds 1.4.0 has no choice of walls
+    await manager.execute("odds", "wall", { wall: "canvas-2", on: false });
+    assert.equal(asked.at(-1), 'POST {"id": "canvas-2", "on": false}');
+    assert.deepEqual(state.state.devices.odds.state.walls, walls);
     refuse = true;
     await assert.rejects(() => manager.execute("odds", "touchdown"), /502|Mosaic/);
   } finally {

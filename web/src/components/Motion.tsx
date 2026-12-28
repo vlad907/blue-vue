@@ -44,7 +44,7 @@ const HOLD_MS = 700;
  * runs the button is a moving bar and can't be pressed again. With `hold`, it has to be held
  * until it fills; a short tap only says so.
  */
-export function ActionButton({ className = "", onAct, hold = false, disabled = false, children }: { className?: string; onAct: () => Promise<unknown>; hold?: boolean; disabled?: boolean; children: ReactNode }) {
+export function ActionButton({ className = "", onAct, hold = false, disabled = false, pressed, children }: { className?: string; onAct: () => Promise<unknown>; hold?: boolean; disabled?: boolean; pressed?: boolean; children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [holding, setHolding] = useState(false);
   const [hint, setHint] = useState(false);
@@ -80,6 +80,7 @@ export function ActionButton({ className = "", onAct, hold = false, disabled = f
       className={`${className} action${busy ? " busy" : ""}${holding ? " holding" : ""}`}
       disabled={busy || disabled}
       aria-busy={busy}
+      aria-pressed={pressed}
       style={hold ? ({ "--hold-ms": `${HOLD_MS}ms` } as React.CSSProperties) : undefined}
       onClick={hold ? undefined : run}
       onPointerDown={hold ? start : undefined}

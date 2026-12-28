@@ -1,11 +1,11 @@
 id: live-odds
-name: Live Odds (touchdown on every screen)
+name: Live Odds (touchdown across the screens)
 category: other
 description: >
   The Live Odds app on the media server (1.4.0 or newer). It knows of a
   touchdown before the cable picture shows it, keeps the new score back, and
   offers the touchdown here: staff press it when the TVs show it, and it sweeps
-  across every screen of the mosaic. Adding this device puts the Touchdown
+  across the walls of the mosaic chosen there (that choice needs 1.4.1). Adding this device puts the Touchdown
   buttons on the touch panel's Home page. Port 4777 must be open on the media
   server.
 
@@ -28,8 +28,10 @@ commands:
         set: { offers: "{{value}}" }
       - jsonPath: $.playing
         set: { playing: "{{value}}" }
+      - jsonPath: $.walls
+        set: { walls: "{{value}}" }
   touchdown:
-    label: Touchdown on every screen
+    label: Touchdown across the screens
     steps:
       - http: { method: POST, path: /api/celebrate, body: "{}", headers: { Content-Type: application/json } }
       - command: read_offers
@@ -43,9 +45,17 @@ commands:
       - command: read_offers
     simulatorSets: { offers: "{{state.sim.none}}" }
   plain:
-    label: Touchdown on every screen, without a team
+    label: Touchdown across the screens, without a team
     steps:
       - http: { method: POST, path: /api/celebrate, body: '{"plain": true}', headers: { Content-Type: application/json } }
+      - command: read_offers
+  wall:
+    label: Play touchdowns on a wall, or not
+    params:
+      wall: { type: string, label: Wall, optionsFrom: state.walls }
+      "on": { type: boolean, label: Play it there, default: true }
+    steps:
+      - http: { method: POST, path: /api/walls, body: '{"id": {{wall | json}}, "on": {{on}}}', headers: { Content-Type: application/json } }
       - command: read_offers
   stop:
     label: Stop the touchdown
@@ -57,7 +67,7 @@ state:
   playing: { type: boolean, label: Playing }
 
 capabilities:
-  touchdown: { play: play, param: id, plain: plain, stop: stop, offers: offers, playing: playing }
+  touchdown: { play: play, param: id, plain: plain, stop: stop, offers: offers, playing: playing, walls: walls, wall: wall, wallParam: wall, onParam: "on" }
 
 polls:
   - every: 1
@@ -73,4 +83,5 @@ simulator:
   state:
     playing: false
     sim.none: []
+    walls: [{ id: canvas-1, name: Inside bar, on: true }, { id: canvas-2, name: Window, on: false }]
     offers: [{ id: demo-home-7, word: TOUCHDOWN, team: Tigers, league: NFL, score: "BRS 3, TIG 7" }]

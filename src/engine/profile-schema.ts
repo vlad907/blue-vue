@@ -209,7 +209,8 @@ export const Capabilities = z
     pictureFix: z.object({ fix: z.string(), state: z.string() }),
     // A touchdown across every screen, on the touch panel's Home page. `offers` is the state list of
     // the ones the device knows of ({ id, word, team, league, score }), played with `play`; `plain` plays one without a team.
-    touchdown: z.object({ play: z.string(), param: z.string(), plain: z.string(), stop: z.string(), offers: z.string(), playing: z.string() }),
+    // `walls` is the state list of the walls it can play on ({ id, name, on }); `wall` switches one (`wallParam`) on or off (`onParam`).
+    touchdown: z.object({ play: z.string(), param: z.string(), plain: z.string(), stop: z.string(), offers: z.string(), playing: z.string(), walls: z.string().optional(), wall: z.string().optional(), wallParam: z.string().optional(), onParam: z.string().optional() }),
   })
   .partial();
 export type Capabilities = z.infer<typeof Capabilities>;
