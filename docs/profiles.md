@@ -113,6 +113,8 @@ Optional parts of a command:
 | `hex:2`, `pad:3` | hex with zero padding, or pad with zeros |
 | `upper`, `lower`, `digits`, `default:x`, `json` | |
 | `carry:slot:@state.old:ndiName,signal` | a copy of a list where each item takes the named fields from the item of another list with the same key |
+| `split` / `split:;` | text cut into a list at each comma (or the separator given) |
+| `pick:id,name` | a list with only the named fields of each item |
 | `patch:id:@output:volumeDb:@volumeDb` | a copy of a list with one field of the matching item changed, for APIs that take a whole list back. Refuses if the list hasn't been read or has no such item |
 
 A `[name]` inside a path is filled in first, so a state key that contains a param can be read: with `group` = `wall`, `{{state.groups.[group].slots}}` reads the state key `groups.wall.slots`.

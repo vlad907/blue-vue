@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { api, type UiDevice, type UiProfile } from "../api.ts";
 import { useApp } from "../context.tsx";
 import { isOn } from "../template.ts";
+import { AnimationTiles, animationsOf, lookName, lookOf, playBackground, playSlot, type Look } from "./Animations.tsx";
 import { Preview } from "../views/Remote.tsx";
 
 // Mosaic walls the way staff think of them: a picture of each wall, cut into
@@ -9,7 +10,7 @@ import { Preview } from "../views/Remote.tsx";
 // it should show in the list beside it. Used for mosaic engines that report
 // splits; older ones keep the plain controls.
 
-export interface Slot { slot: number; name: string; ndiName: string; playlist: string; video: string; signal?: string }
+export interface Slot { slot: number; name: string; ndiName: string; playlist: string; video: string; effect?: Look | ""; signal?: string }
 interface Arrangement { id: string; name: string; slots: number }
 export interface MosaicGroup { id: string; name?: string; presets?: { id: string; name: string }[]; arrangements?: Arrangement[] }
 type Target = { kind: "slot"; group: string; slot: number } | { kind: "background" };
@@ -30,7 +31,10 @@ export function streamLabel(ndi: string) {
   return m ? { short: m[1], detail: m[2] } : { short: ndi, detail: "" };
 }
 
-export function playing(c: { ndiName?: string; playlist?: string; video?: string }) {
+/** `st` is the canvas's state, for the animations' names. */
+export function playing(c: { ndiName?: string; playlist?: string; video?: string; effect?: Look | "" }, st: Record<string, unknown>) {
+  const look = lookOf(c.effect);
+  if (look) return { text: lookName(st, look), kind: "Animation" };
   if (c.ndiName) return { text: streamLabel(c.ndiName).short, kind: "Stream" };
   if (c.playlist) return { text: c.playlist, kind: "Playlist" };
   if (c.video) return { text: c.video, kind: "Video" };
@@ -82,7 +86,8 @@ export function MosaicPanel({ device, profile, groups, background, top }: { devi
   const playlists = (st.playlists as { id: string; name: string }[] | undefined) ?? [];
   const videos = (st.videos as { name: string }[] | undefined) ?? [];
   const slotsOf = (g: string) => (st[`groups.${g}.slots`] as Slot[] | undefined) ?? [];
-  const bg = { on: isOn(st["background.on"]), ndiName: String(st["background.ndiName"] ?? ""), playlist: String(st["background.playlist"] ?? ""), video: String(st["background.video"] ?? "") };
+  const bg = { on: isOn(st["background.on"]), ndiName: String(st["background.ndiName"] ?? ""), playlist: String(st["background.playlist"] ?? ""), video: String(st["background.video"] ?? ""), effect: lookOf(st["background.effect"]) };
+  const animations = animationsOf(st);
   // The admin can leave the background off a canvas whose displays never use one.
   const hasBackground = background && device.touch?.background !== false && st["background.signal"] !== undefined && !!profile.commands.background_stream;
 
@@ -171,7 +176,7 @@ export function MosaicPanel({ device, profile, groups, background, top }: { devi
               {!top && <div className={`screen${arrangement === "five" ? " wide" : ""}${on ? "" : " off"}`}>
                 {slots.map((s, i) => {
                   const [l, t, w, h] = layout[i] ?? [0, 0, 100, 100];
-                  const now = playing(s);
+                  const now = playing(s, st);
                   const selected = target?.kind === "slot" && target.group === g.id && target.slot === s.slot;
                   return (
                     <button
@@ -208,7 +213,7 @@ export function MosaicPanel({ device, profile, groups, background, top }: { devi
           <button className={`backdrop${target?.kind === "background" ? " selected" : ""}`} aria-pressed={target?.kind === "background"} onClick={() => setPicked({ kind: "background" })}>
             {bg.ndiName && bg.on && <Preview key={bg.ndiName} url={streamUrl(device, bg.ndiName)} everyMs={1000} quiet />}
             <small>{groups.length ? "Background (under every wall), tap to change" : "Showing now"}</small>
-            <b>{playing(bg)?.text ?? "Nothing chosen"}</b>
+            <b>{playing(bg, st)?.text ?? "Nothing chosen"}</b>
             <span className={`pill ${bg.on ? "ok" : ""}`}>{bg.on ? "on" : "off"}</span>
           </button>
         )}
@@ -249,6 +254,12 @@ export function MosaicPanel({ device, profile, groups, background, top }: { devi
                 </div>
               </>
             )}
+            {animations.length > 0 && !!profile.commands[target.kind === "background" ? "background_effect" : "slot_effect"] && (
+              <>
+                <h4>Animations</h4>
+                <AnimationTiles list={animations} value={lookOf(current?.effect)} onPlay={(look, label) => act(() => (target.kind === "background" ? playBackground(device, st, look) : playSlot(device, target.group, target.slot, look)), `${target.kind === "background" ? "Background" : pieceName}: ${label}`)} />
+              </>
+            )}
             {target.kind === "background" && videos.length > 0 && !!profile.commands.background_video && (
               <>
                 <h4>Videos</h4>
@@ -261,7 +272,7 @@ export function MosaicPanel({ device, profile, groups, background, top }: { devi
             )}
             {target.kind === "slot" && (
               <div className="side-actions">
-                <button className="btn" disabled={!playing(targetSlot ?? {})} title="Takes this piece's own content away, so the background shows there" onClick={() => run("slot_empty", { group: target.group, slot: target.slot }, `${pieceName}: background`)}>Show the background here</button>
+                <button className="btn" disabled={!playing(targetSlot ?? {}, st)} title="Takes this piece's own content away, so the background shows there" onClick={() => run("slot_empty", { group: target.group, slot: target.slot }, `${pieceName}: background`)}>Show the background here</button>
                 {!!profile.commands.restart_videos && <button className="btn" onClick={() => run("restart_videos", { group: target.group }, "Videos restarted")}>Restart videos</button>}
               </div>
             )}

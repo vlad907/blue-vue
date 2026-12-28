@@ -72,6 +72,9 @@ commands:
           "background.ndiName": "{{value.ndiName}}"
           "background.playlist": "{{value.playlist}}"
           "background.video": "{{value.video}}"
+          # {id, colors, speed, brightness, cycle, everyMinutes} while an animation is chosen; else empty.
+          "background.effect": "{{value.effect | default}}"
+          "background.effectId": "{{value.effect.id | default}}"
           "background.signal": "{{value.signal}}"
 
   recall_preset:
@@ -167,7 +170,7 @@ commands:
       "groups.{{group}}.on": "true"
       "groups.{{group}}.arrangement": "{{arrangement}}"
       # The new pieces keep what the same-numbered pieces played, as the engine does.
-      "groups.{{group}}.slots": "{{state.sim.slots.[arrangement] | carry:slot:@state.groups.[group].slots:ndiName,playlist,video,signal}}"
+      "groups.{{group}}.slots": "{{state.sim.slots.[arrangement] | carry:slot:@state.groups.[group].slots:ndiName,playlist,video,effect,signal}}"
   slot_stream:
     label: Put a stream in one slot of a wall
     params:
@@ -184,7 +187,7 @@ commands:
       - { command: read_control }
     sets: { "groups.{{group}}.stream": "" }
     simulatorSets:
-      "groups.{{group}}.slots": "{{state.groups.[group].slots | patch:slot:@slot:ndiName:@ndiName | patch:slot:@slot:playlist: | patch:slot:@slot:video: | patch:slot:@slot:signal:ok}}"
+      "groups.{{group}}.slots": "{{state.groups.[group].slots | patch:slot:@slot:ndiName:@ndiName | patch:slot:@slot:playlist: | patch:slot:@slot:video: | patch:slot:@slot:effect: | patch:slot:@slot:signal:ok}}"
   slot_playlist:
     label: Put a playlist in one slot of a wall
     params:
@@ -201,7 +204,29 @@ commands:
       - { command: read_control }
     sets: { "groups.{{group}}.stream": "" }
     simulatorSets:
-      "groups.{{group}}.slots": "{{state.groups.[group].slots | patch:slot:@slot:ndiName: | patch:slot:@slot:playlist:@playlist | patch:slot:@slot:video: | patch:slot:@slot:signal:ok}}"
+      "groups.{{group}}.slots": "{{state.groups.[group].slots | patch:slot:@slot:ndiName: | patch:slot:@slot:playlist:@playlist | patch:slot:@slot:video: | patch:slot:@slot:effect: | patch:slot:@slot:signal:ok}}"
+  # Pictures the engine draws by itself. Needs an engine from 2026-12-28 or newer.
+  slot_effect:
+    label: Put an animation in one slot of a wall
+    params:
+      group: { type: string, label: Wall, optionsFrom: state.groupList }
+      slot: { type: integer, label: Slot, min: 1, max: 64, default: 1 }
+      effect: { type: string, label: Animation, optionsFrom: state.effects }
+      cycle: { type: string, label: "Take turns with (ids with commas between, or empty)", default: "" }
+      everyMinutes: { type: number, label: Minutes each when taking turns, min: 0.2, max: 1440, default: 5 }
+      speed: { type: number, label: Speed (1 is normal), min: 0.1, max: 4, step: 0.1, default: 1 }
+      brightness: { type: number, label: Brightness (1 is normal), min: 0.1, max: 1.5, step: 0.05, default: 1 }
+      transitionMs: { type: integer, label: Crossfade (ms), min: 0, max: 10000, default: 500 }
+    steps:
+      - http:
+          method: POST
+          path: "/api/walls/{{group}}/slots/{{slot}}?canvas={{settings.canvas}}"
+          body: '{"effect": {"id": {{effect | json}}, "cycle": {{cycle | split | json}}, "everyMinutes": {{everyMinutes}}, "speed": {{speed}}, "brightness": {{brightness}}}, "transitionMs": {{transitionMs}}}'
+          headers: { Content-Type: application/json, X-Api-Key: "{{settings.apiKey}}" }
+      - { command: read_control }
+    sets: { "groups.{{group}}.stream": "" }
+    simulatorSets:
+      "groups.{{group}}.slots": "{{state.groups.[group].slots | patch:slot:@slot:ndiName: | patch:slot:@slot:playlist: | patch:slot:@slot:video: | patch:slot:@slot:effect:@state.sim.effects.[effect] | patch:slot:@slot:signal:ok}}"
   slot_empty:
     label: Empty one slot of a wall
     params:
@@ -216,7 +241,7 @@ commands:
       - { command: read_control }
     sets: { "groups.{{group}}.stream": "" }
     simulatorSets:
-      "groups.{{group}}.slots": "{{state.groups.[group].slots | patch:slot:@slot:ndiName: | patch:slot:@slot:playlist: | patch:slot:@slot:video: | patch:slot:@slot:signal:empty}}"
+      "groups.{{group}}.slots": "{{state.groups.[group].slots | patch:slot:@slot:ndiName: | patch:slot:@slot:playlist: | patch:slot:@slot:video: | patch:slot:@slot:effect: | patch:slot:@slot:signal:empty}}"
   content:
     label: Wall content on or off
     params:
@@ -278,6 +303,8 @@ commands:
       "background.ndiName": "{{ndiName}}"
       "background.playlist": ""
       "background.video": ""
+      "background.effect": ""
+      "background.effectId": ""
       "background.signal": ok
   background_playlist:
     label: Background plays a playlist
@@ -296,6 +323,8 @@ commands:
       "background.ndiName": ""
       "background.playlist": "{{playlist}}"
       "background.video": ""
+      "background.effect": ""
+      "background.effectId": ""
       "background.signal": ok
   background_video:
     label: Background plays one video file
@@ -314,6 +343,35 @@ commands:
       "background.ndiName": ""
       "background.playlist": ""
       "background.video": "{{video}}"
+      "background.effect": ""
+      "background.effectId": ""
+      "background.signal": ok
+  background_effect:
+    label: Background plays an animation
+    params:
+      # What the touch panel's Stop brings back: "ndiName:...", "playlist:..." or "video:...".
+      before: { type: string, label: What to go back to (may be empty), default: "" }
+      effect: { type: string, label: Animation, optionsFrom: state.effects }
+      cycle: { type: string, label: "Take turns with (ids with commas between, or empty)", default: "" }
+      everyMinutes: { type: number, label: Minutes each when taking turns, min: 0.2, max: 1440, default: 5 }
+      speed: { type: number, label: Speed (1 is normal), min: 0.1, max: 4, step: 0.1, default: 1 }
+      brightness: { type: number, label: Brightness (1 is normal), min: 0.1, max: 1.5, step: 0.05, default: 1 }
+      transitionMs: { type: integer, label: Crossfade (ms), min: 0, max: 10000, default: 1000 }
+    steps:
+      - http:
+          method: POST
+          path: "/api/background?canvas={{settings.canvas}}"
+          body: '{"on": true, "effect": {"id": {{effect | json}}, "cycle": {{cycle | split | json}}, "everyMinutes": {{everyMinutes}}, "speed": {{speed}}, "brightness": {{brightness}}}, "transitionMs": {{transitionMs}}}'
+          headers: { Content-Type: application/json, X-Api-Key: "{{settings.apiKey}}" }
+      - { command: read_control }
+    sets: { "background.before": "{{before}}" }
+    simulatorSets:
+      "background.on": "true"
+      "background.ndiName": ""
+      "background.playlist": ""
+      "background.video": ""
+      "background.effect": "{{state.sim.effects.[effect]}}"
+      "background.effectId": "{{effect}}"
       "background.signal": ok
 
   # Setup help: every screen of a receiving PC shows its number for 10 minutes.
@@ -515,6 +573,7 @@ state:
   "background.ndiName": { type: string, label: Background stream }
   "background.playlist": { type: string, label: Background playlist }
   "background.video": { type: string, label: Background video }
+  "background.effectId": { type: string, label: Background animation }
   "background.signal": { type: string, label: Background signal }
   "canvases.*.running": { type: boolean, label: Canvas running }
   "canvases.*.error": { type: string, label: Canvas problem }
@@ -554,6 +613,13 @@ polls:
       - jsonPath: "$.files[?kind=video]"
         all: true
         set: { videos: "{{value}}" }
+
+  # The animations the engine can draw, without the code it sends along for the editor.
+  - every: 60
+    steps: [{ http: { method: GET, path: "/api/effects" } }]
+    parse:
+      - jsonPath: $.effects
+        set: { effects: "{{value | pick:id,name,about,colors}}" }
 
   # Every canvas the media server runs, and whether each is running.
   - every: 15
@@ -605,6 +671,7 @@ controls:
       - { type: select, label: Stream, command: background_stream, param: ndiName, options: state.streams, state: background.ndiName }
       - { type: select, label: Playlist, command: background_playlist, param: playlist, options: state.playlists, state: background.playlist, when: state.playlists }
       - { type: select, label: Video file, command: background_video, param: video, options: state.videos, state: background.video, when: state.videos }
+      - { type: presets, label: Animation, command: background_effect, param: effect, options: state.effects, state: background.effectId, when: state.effects }
       - { type: status, label: Signal, state: background.signal }
   - type: group
     repeat: state.audioOutputs
@@ -643,6 +710,40 @@ simulator:
     "audio.pc-sound.source": "BOX1 (ZowieBoxPro-54506)"
     playlists: [{ id: Game day, name: Game day, videos: 2 }]
     videos: [{ name: ambient-loop.mp4, kind: video }, { name: promo.mp4, kind: video }]
+    effects:
+      - { id: pour, name: Fresh pour }
+      - { id: citylights, name: City lights }
+      - { id: northern, name: Northern sky }
+      - { id: silk, name: Silk }
+      - { id: fireworks, name: Fireworks }
+      - { id: fireflies, name: Fireflies }
+      - { id: liquid, name: Liquid colour }
+      - { id: smoke, name: Smoke flow }
+      - { id: paper, name: Paper layers }
+      - { id: blocks, name: Solid blocks }
+      - { id: contour, name: Contour lines }
+      - { id: dots, name: Dot pulse }
+      - { id: warp, name: Star warp }
+      - { id: sunset, name: Retro sunset }
+      - { id: kaleido, name: Kaleidoscope }
+      - { id: glyphs, name: Glyph field }
+    # What the engine reports once one is chosen.
+    "sim.effects.pour": { id: pour, speed: 1, brightness: 1, cycle: [], everyMinutes: 5 }
+    "sim.effects.citylights": { id: citylights, speed: 1, brightness: 1, cycle: [], everyMinutes: 5 }
+    "sim.effects.northern": { id: northern, speed: 1, brightness: 1, cycle: [], everyMinutes: 5 }
+    "sim.effects.silk": { id: silk, speed: 1, brightness: 1, cycle: [], everyMinutes: 5 }
+    "sim.effects.fireworks": { id: fireworks, speed: 1, brightness: 1, cycle: [], everyMinutes: 5 }
+    "sim.effects.fireflies": { id: fireflies, speed: 1, brightness: 1, cycle: [], everyMinutes: 5 }
+    "sim.effects.liquid": { id: liquid, speed: 1, brightness: 1, cycle: [], everyMinutes: 5 }
+    "sim.effects.smoke": { id: smoke, speed: 1, brightness: 1, cycle: [], everyMinutes: 5 }
+    "sim.effects.paper": { id: paper, speed: 1, brightness: 1, cycle: [], everyMinutes: 5 }
+    "sim.effects.blocks": { id: blocks, speed: 1, brightness: 1, cycle: [], everyMinutes: 5 }
+    "sim.effects.contour": { id: contour, speed: 1, brightness: 1, cycle: [], everyMinutes: 5 }
+    "sim.effects.dots": { id: dots, speed: 1, brightness: 1, cycle: [], everyMinutes: 5 }
+    "sim.effects.warp": { id: warp, speed: 1, brightness: 1, cycle: [], everyMinutes: 5 }
+    "sim.effects.sunset": { id: sunset, speed: 1, brightness: 1, cycle: [], everyMinutes: 5 }
+    "sim.effects.kaleido": { id: kaleido, speed: 1, brightness: 1, cycle: [], everyMinutes: 5 }
+    "sim.effects.glyphs": { id: glyphs, speed: 1, brightness: 1, cycle: [], everyMinutes: 5 }
     sceneList: []
     layoutList: []
     canvasList: [{ id: canvas-1, name: Inside bar, running: true }, { id: canvas-3, name: Ultrawide, running: true }, { id: canvas-4, name: Outside TV, running: true }]

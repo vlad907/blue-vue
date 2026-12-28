@@ -7,6 +7,7 @@ import { Icon } from "./components/Icon.tsx";
 import { NowPlaying } from "./components/NowPlaying.tsx";
 import { HIDDEN_BY, ICONS, PAGES, go, readRoute, type PageId } from "./routes.ts";
 import { setRoom, useRooms, useScope } from "./scope.ts";
+import { Animations } from "./views/Animations.tsx";
 import { Audio } from "./views/Audio.tsx";
 import { Guide } from "./views/Guide.tsx";
 import { Remote } from "./views/Remote.tsx";
@@ -18,7 +19,7 @@ import { Watch } from "./views/Watch.tsx";
 import { Walls } from "./views/Walls.tsx";
 import "./styles.css";
 
-const VIEWS: Record<PageId, () => JSX.Element | null> = { home: Home, watch: Watch, listen: Audio, scenes: Scenes, walls: Walls, tvs: Tvs, guide: Guide, devices: Rooms, remote: Remote };
+const VIEWS: Record<PageId, () => JSX.Element | null> = { home: Home, watch: Watch, listen: Audio, scenes: Scenes, walls: Walls, animations: Animations, tvs: Tvs, guide: Guide, devices: Rooms, remote: Remote };
 
 function App() {
   const [ui, setUi] = useState<Ui>();

@@ -1,4 +1,5 @@
 import { api } from "../api.ts";
+import { canAnimate } from "../components/Animations.tsx";
 import { Icon } from "../components/Icon.tsx";
 import { Pick, TileGrid, balanced, useWidth } from "../components/Tiles.tsx";
 import { Touchdown } from "../components/Touchdown.tsx";
@@ -22,6 +23,7 @@ export function Home() {
     ["remote", scope.remotes.length > 0],
     ["listen", scope.zones.length > 0],
     ["walls", scope.canvases.length > 0],
+    ["animations", scope.canvases.some((d) => canAnimate(d, ui.profiles[d.profile], state.devices[d.id]?.state ?? {}))],
     ["tvs", scope.walls.length > 0],
     ["guide", hasGuide],
     ["devices", scope.loose.length > 0],

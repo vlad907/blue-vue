@@ -13,6 +13,7 @@ export const PAGES = {
   listen: { title: "Listen", icon: icon("audio") },
   scenes: { title: "Scenes", icon: icon("scenes") },
   walls: { title: "Video walls", icon: icon("walls") },
+  animations: { title: "Animations", icon: "M12 3c3 3.500 6 6.700 6 10.500a6 6 0 0 1-12 0C6 9.700 9 6.500 12 3zM9.500 14.500a2.500 2.500 0 0 0 2.500 2.500" },
   tvs: { title: "TV power", icon: "M12 3v8M6.300 6.800a8 8 0 1 0 11.400 0" },
   guide: { title: "TV guide", icon: icon("guide") },
   devices: { title: "Devices", icon: icon("rooms") },
@@ -35,7 +36,7 @@ export const go = (page: PageId, rest = "") => {
 };
 
 /** The admin's menu ticks (Touch panel page) were made for tabs; each now hides the matching screen. */
-export const HIDDEN_BY: Partial<Record<PageId, string>> = { scenes: "scenes", walls: "walls", tvs: "tvs", devices: "rooms", listen: "audio", remote: "remote", watch: "watch", guide: "guide" };
+export const HIDDEN_BY: Partial<Record<PageId, string>> = { scenes: "scenes", walls: "walls", animations: "walls", tvs: "tvs", devices: "rooms", listen: "audio", remote: "remote", watch: "watch", guide: "guide" };
 
 export const ICONS = {
   chevron: "M6 9l6 6 6-6",

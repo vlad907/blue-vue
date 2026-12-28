@@ -81,7 +81,7 @@ export function CanvasMap({ device, profile, groups }: { device: UiDevice; profi
                     onClick={() => { m.pickSlot(a.group.id, s.slot); setLoose(undefined); }}
                   >
                     <span>{slots.length > 1 ? s.name : a.group.name ?? a.group.id}</span>
-                    <b>{playing(s)?.text ?? "Background"}</b>
+                    <b>{playing(s, st)?.text ?? "Background"}</b>
                     {s.signal === "lost" && <em>No signal</em>}
                   </button>
                 );

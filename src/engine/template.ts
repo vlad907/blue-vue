@@ -48,6 +48,14 @@ export const FILTERS: Record<string, Filter> = {
     return fallback ?? v;
   },
   json: (v) => JSON.stringify(v),
+  // split:sep — text cut into a list, spaces and empty parts dropped (a comma if no separator is given)
+  split: (v, sep = ",") => String(v ?? "").split(sep || ",").map((s) => s.trim()).filter(Boolean),
+  // pick:id,name — a list with only these fields of each item, to keep big answers out of the state
+  pick: (v, fields = "") => {
+    if (!Array.isArray(v)) return [];
+    const names = String(fields).split(",").map((f) => f.trim()).filter(Boolean);
+    return v.filter((it) => it && typeof it === "object").map((it) => Object.fromEntries(names.filter((n) => n in it).map((n) => [n, (it as Record<string, unknown>)[n]])));
+  },
   // patch:matchKey:matchValue:field:value — a copy of a list with one field of
   // the matching item changed, for APIs that take a whole list back (e.g. the
   // mosaic engine's sound outputs). Refuses rather than sending a list that's

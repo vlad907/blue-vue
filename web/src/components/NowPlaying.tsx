@@ -6,15 +6,14 @@ import { useScope } from "../scope.ts";
 import { isOn } from "../template.ts";
 import { Icon } from "./Icon.tsx";
 import { ActionButton } from "./Motion.tsx";
-import { streamLabel, wallShown } from "./MosaicPanel.tsx";
+import { lookName, playingLook } from "./Animations.tsx";
+import { playing, wallShown, type Slot } from "./MosaicPanel.tsx";
 import { useRepeat, zoneLevel, zoneNow } from "./ZoneSound.tsx";
 
 // The bar along the bottom of every screen: what the room is watching and
 // listening to, with volume, mute and "off" always in reach, so a volume change
 // never needs a trip to another screen. Tapping what is playing opens its full
 // controls.
-
-interface Slot { ndiName?: string; playlist?: string; video?: string }
 
 export function NowPlaying() {
   const { ui, state, act } = useApp();
@@ -26,7 +25,13 @@ export function NowPlaying() {
     const groups = Array.isArray(st.groupList) ? (st.groupList as { id: string }[]) : [];
     return groups
       .filter((g) => wallShown(c, g.id) && isOn(st[`groups.${g.id}.on`]))
-      .flatMap((g) => ((st[`groups.${g.id}.slots`] as Slot[] | undefined) ?? []).map((s) => (s.ndiName ? streamLabel(s.ndiName).short : s.playlist || s.video || "")));
+      .flatMap((g) => ((st[`groups.${g.id}.slots`] as Slot[] | undefined) ?? []).map((s) => playing(s, st)?.text ?? ""));
+  });
+  // Nothing on the walls themselves: the animation behind them is what the room sees.
+  const behind = scope.canvases.flatMap((c) => {
+    const st = state.devices[c.id]?.state ?? {};
+    const look = playingLook(st);
+    return look ? [lookName(st, look)] : [];
   });
   const inputs = scope.walls.flatMap((w) =>
     w.devices.map((id) => {
@@ -34,7 +39,7 @@ export function NowPlaying() {
       const key = d && (ui.profiles[d.profile]?.capabilities.source as { state?: string } | undefined)?.state;
       return key ? String(state.devices[id]?.state[key] ?? "") : "";
     }));
-  const names = [...new Set((onWalls.length ? onWalls : inputs).filter(Boolean))];
+  const names = [...new Set((onWalls.some(Boolean) ? onWalls : behind.length ? behind : inputs).filter(Boolean))];
   const watching = names.length ? `${names.slice(0, 3).join(" · ")}${names.length > 3 ? ` +${names.length - 3}` : ""}` : "";
 
   // Listening: the room's zones. Volume keys work on all of them together, each from where it is.

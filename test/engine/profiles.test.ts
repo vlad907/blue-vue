@@ -677,15 +677,15 @@ test("mosaic engine profile: splits a wall, fills its slots, switches content an
   // A fake engine with the arrangement, background and playlist requests of CONTROL_API.md.
   const requests: { method: string; path: string; body: any }[] = [];
   const names: Record<string, string[]> = { full: ["Whole"], two: ["Left", "Right"], quad: ["Top left", "Top right", "Bottom left", "Bottom right"] };
-  const wall = { id: "ultrawide", name: "Ultrawide", on: true, arrangement: "full", content: [{ ndiName: "PC (Cam 1)", playlist: "" }] as { ndiName: string; playlist: string }[], presets: [] as { id: string; name: string }[] };
-  const background = { on: false, chosen: false, ndiName: "", playlist: "", video: "", signal: "empty" };
+  const wall = { id: "ultrawide", name: "Ultrawide", on: true, arrangement: "full", content: [{ ndiName: "PC (Cam 1)", playlist: "" }] as { ndiName: string; playlist: string; effect?: unknown }[], presets: [] as { id: string; name: string }[] };
+  const background: Record<string, unknown> = { on: false, chosen: false, ndiName: "", playlist: "", video: "", signal: "empty" };
   const identify: unknown[] = [];
   const black = [false, false, false, false]; // the receiving PC's four screens
   const control = () => ({
     groups: [{
       id: wall.id, name: wall.name, activePreset: "", presets: wall.presets, showing: [], noSignal: [],
       on: wall.on, arrangement: wall.on ? wall.arrangement : "",
-      slots: wall.on ? names[wall.arrangement].map((name, i) => ({ slot: i + 1, name, ndiName: wall.content[i]?.ndiName ?? "", playlist: wall.content[i]?.playlist ?? "", video: "", signal: "ok" })) : [],
+      slots: wall.on ? names[wall.arrangement].map((name, i) => ({ slot: i + 1, name, ndiName: wall.content[i]?.ndiName ?? "", playlist: wall.content[i]?.playlist ?? "", video: "", ...(wall.content[i]?.effect ? { effect: wall.content[i].effect } : {}), signal: "ok" })) : [],
       arrangements: [{ id: "full", name: "One stream", slots: 1 }, { id: "two", name: "Two side by side", slots: 2 }, { id: "quad", name: "Four", slots: 4 }],
     }],
     endpoints: [{
@@ -709,11 +709,12 @@ test("mosaic engine profile: splits a wall, fills its slots, switches content an
         if (url.pathname === "/api/layout") return send(200, { audioOutputs: [] });
         if (url.pathname === "/api/audio") return send(200, { outputs: [] });
         if (url.pathname === "/api/media") return send(200, { folder: "C:/media", files: [{ name: "logo.png", bytes: 10, kind: "image" }, { name: "ambient.mp4", bytes: 20, kind: "video" }, { name: "promo.mov", bytes: 30, kind: "video" }] });
+        if (url.pathname === "/api/effects") return send(200, { effects: [{ id: "pour", name: "Fresh pour", about: "Beer", colors: ["#fa9e14", "#8c3305", "#fff2d1"], code: "long" }, { id: "silk", name: "Silk", about: "Satin", colors: [], code: "long" }], prelude: "long", entry: "long" });
         return send(404, { error: "not found" });
       }
       const body = JSON.parse(raw || "{}");
       requests.push({ method: req.method!, path: url.pathname, body });
-      const fill = (b: any) => ({ ndiName: b.ndiName ?? "", playlist: b.playlist ?? "" });
+      const fill = (b: any) => ({ ndiName: b.ndiName ?? "", playlist: b.playlist ?? "", ...(b.effect ? { effect: b.effect } : {}) });
       let m;
       if (url.pathname === "/api/walls/ultrawide/arrange") {
         if (!names[body.arrangement]) return send(400, { error: "no such arrangement" });
@@ -729,7 +730,8 @@ test("mosaic engine profile: splits a wall, fills its slots, switches content an
       if (url.pathname === "/api/walls/ultrawide/content") { wall.on = body.on; return send(200, {}); }
       if (url.pathname === "/api/walls/ultrawide/presets") { wall.presets.push({ id: String(body.name).toLowerCase().replace(/ /g, "-"), name: body.name }); return send(201, {}); }
       if (url.pathname === "/api/background") {
-        if (body.ndiName || body.playlist || body.video) Object.assign(background, fill(body), { video: body.video ?? "", chosen: true, signal: "ok" });
+        if (body.ndiName || body.playlist || body.video || body.effect) delete background.effect;
+        if (body.ndiName || body.playlist || body.video || body.effect) Object.assign(background, fill(body), { video: body.video ?? "", chosen: true, signal: "ok" });
         background.on = body.on ?? true;
         return send(200, background);
       }
@@ -799,6 +801,21 @@ test("mosaic engine profile: splits a wall, fills its slots, switches content an
     await manager.execute("m", "background_video", { video: "ambient.mp4" });
     assert.deepEqual(requests.at(-1), { method: "POST", path: "/api/background", body: { video: "ambient.mp4", on: true, transitionMs: 1000 } });
     assert.deepEqual([st()["background.video"], st()["background.ndiName"], st()["background.on"]], ["ambient.mp4", "", true]);
+
+    // An animation the engine draws itself: the list comes without the drawing code.
+    await until(() => Array.isArray(st().effects));
+    assert.deepEqual((st().effects as object[])[0], { id: "pour", name: "Fresh pour", about: "Beer", colors: ["#fa9e14", "#8c3305", "#fff2d1"] });
+    assert.equal(st()["background.effect"], "");
+    await manager.execute("m", "background_effect", { effect: "pour", before: "video:ambient.mp4" });
+    assert.deepEqual(requests.at(-1), { method: "POST", path: "/api/background", body: { on: true, effect: { id: "pour", cycle: [], everyMinutes: 5, speed: 1, brightness: 1 }, transitionMs: 1000 } });
+    assert.deepEqual([st()["background.effectId"], st()["background.video"], st()["background.before"]], ["pour", "", "video:ambient.mp4"]);
+    // Several taking turns, in one piece of a wall.
+    await manager.execute("m", "slot_effect", { group: "ultrawide", slot: 1, effect: "silk", cycle: "silk, pour", everyMinutes: 2 });
+    assert.deepEqual(requests.at(-1), { method: "POST", path: "/api/walls/ultrawide/slots/1", body: { effect: { id: "silk", cycle: ["silk", "pour"], everyMinutes: 2, speed: 1, brightness: 1 }, transitionMs: 500 } });
+    assert.equal((slots()[0] as { effect?: { id: string } }).effect?.id, "silk");
+    // Something else as the background: no animation is left behind in the state.
+    await manager.execute("m", "background_video", { video: "ambient.mp4" });
+    assert.deepEqual([st()["background.effect"], st()["background.effectId"]], ["", ""]);
 
     await manager.execute("m", "identify_screens", { endpoint: "wall-pc-1" });
     assert.deepEqual(identify, [{ on: true }]);
@@ -876,6 +893,8 @@ test("simulated mosaic engines differ per canvas and react to splits, slots, con
     await manager.execute("inside", "background_stream", { ndiName: "BOX3 (ZowieBoxPro-54447)" });
     await manager.execute("inside", "background_video", { video: "promo.mp4" });
     assert.deepEqual([st("inside")["background.video"], st("inside")["background.ndiName"], st("inside")["background.on"]], ["promo.mp4", "", true]);
+    await manager.execute("inside", "background_effect", { effect: "sunset" });
+    assert.deepEqual([(st("inside")["background.effect"] as { id: string }).id, st("inside")["background.video"], st("ultra")["background.effect"]], ["sunset", "", undefined]);
     await manager.execute("inside", "background_on", { on: false });
     assert.equal(st("inside")["background.on"], false);
     assert.deepEqual(slots("inside"), wall);
